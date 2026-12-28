@@ -49,7 +49,7 @@ export default {
     }
 
     if (url.pathname === "/health" && request.method === "GET") {
-      if (!env.AURORA_ACCESS_KEY) return json({ error: "Servidor ainda não configurado." }, 503, headers);
+      if (!env.AURORA_ACCESS_KEY || !env.AI) return json({ error: "Backend incompleto: configure o vínculo AI e o segredo AURORA_ACCESS_KEY." }, 503, headers);
       const authHeader = request.headers.get("Authorization") || "";
       const supplied = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
       if (!supplied || !(await constantTimeEqual(supplied, env.AURORA_ACCESS_KEY))) {
