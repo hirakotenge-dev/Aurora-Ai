@@ -98,20 +98,20 @@ async function searchWeb(query,env) {
   return sources;
 }
 function normalizeSearchText(value) {
-  return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 function shouldSearchWeb(messages, forceSearch = false) {
   if (forceSearch === true) return { required: true, reason: "solicitacao_explicita" };
   const userMessages = (Array.isArray(messages) ? messages : []).filter(item => item?.role === "user").slice(-3);
   const latest = normalizeSearchText(userMessages[userMessages.length - 1]?.content || "");
   const context = normalizeSearchText(userMessages.map(item => item.content).join(" "));
-  const explicit = /\\b(pesquise|pesquisa na internet|pesquisar na internet|procure na internet|busque na internet|busque fontes|encontre fontes|cite fontes|referencias atuais|links oficiais|na web|na internet)\\b/.test(latest);
+  const explicit = /\b(pesquise|pesquisa na internet|pesquisar na internet|procure na internet|busque na internet|busque fontes|encontre fontes|cite fontes|referencias atuais|links oficiais|na web|na internet)\b/.test(latest);
   if (explicit) return { required: true, reason: "pedido_explicito" };
-  const current = /\\b(hoje|agora|atualmente|atualizado|atualizada|atualizados|atualizadas|mais recente|mais recentes|ultima versao|ultimo lancamento|ultimas noticias|noticias|noticia|em tempo real|ao vivo|esta semana|este mes|neste ano|preco atual|precos|cotacao|taxa de cambio|clima|previsao do tempo|aberto agora|horario de funcionamento|agenda de eventos|resultado de hoje|placar|ranking atual|tendencia atual|lei vigente|legislacao atual|regulamento atual|edital atual)\\b/.test(latest);
+  const current = /\b(hoje|agora|atualmente|atualizado|atualizada|atualizados|atualizadas|mais recente|mais recentes|ultima versao|ultimo lancamento|ultimas noticias|noticias|noticia|em tempo real|ao vivo|esta semana|este mes|neste ano|preco atual|precos|cotacao|taxa de cambio|clima|previsao do tempo|aberto agora|horario de funcionamento|agenda de eventos|resultado de hoje|placar|ranking atual|tendencia atual|lei vigente|legislacao atual|regulamento atual|edital atual)\b/.test(latest);
   if (current) return { required: true, reason: "informacao_temporal" };
-  const gameCodes = /\\b(codigos?|codes?|resgate|redeem)\\b/.test(latest) && /\\b(jogo|game|roblox|minecraft|fortnite|genshin|attack on titan|free fire|valorant)\\b/.test(context);
+  const gameCodes = /\b(codigos?|codes?|resgate|redeem)\b/.test(latest) && /\b(jogo|game|roblox|minecraft|fortnite|genshin|attack on titan|free fire|valorant)\b/.test(context);
   if (gameCodes) return { required: true, reason: "codigos_de_jogo" };
-  const followUpCurrent = /\\b(ainda esta|continua valido|continua valendo|mudou recentemente|isso mudou|e atualmente|e hoje|qual o preco|quanto custa hoje)\\b/.test(latest);
+  const followUpCurrent = /\b(ainda esta|continua valido|continua valendo|mudou recentemente|isso mudou|e atualmente|e hoje|qual o preco|quanto custa hoje)\b/.test(latest);
   if (followUpCurrent) return { required: true, reason: "acompanhamento_atual" };
   return { required: false, reason: "conhecimento_estavel_ou_calculo" };
 }
