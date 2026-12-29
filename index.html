@@ -120,6 +120,51 @@
     .source-list a:hover{text-decoration:underline;color:#c4e1fa}
     @media(max-width:720px){.card{background:#101722;border-color:#294766}.composer{gap:6px}.web-search{font-size:12px;padding:10px}.mobile-nav{backdrop-filter:blur(14px)}}
 
+
+    /* AURORA NEURAL WORKSPACE — visual system inspired by the supplied reference */
+    :root{--bg:#050d19;--panel:#0b1728;--panel2:#10243a;--line:#244563;--blue:#58c8ff;--cyan:#69f0ed;--violet:#a77bff;--muted:#9aafc7;--text:#edf6ff}
+    body{background:radial-gradient(ellipse at 48% -22%,#164a6b66,transparent 48%),radial-gradient(ellipse at 95% 35%,#713d9b22,transparent 34%),#050d19}
+    .shell{max-width:1500px;grid-template-columns:238px minmax(0,1fr)}
+    aside{background:linear-gradient(180deg,#081526f5,#060e1bf5);border-right:1px solid #24516b;box-shadow:12px 0 50px #0003}
+    .brand{color:#a7f4ff;text-shadow:0 0 18px #36c9ff44}.brand-mark{border-color:#58d9ff;background:linear-gradient(145deg,#123f58,#10172b);box-shadow:0 0 22px #35d7ff35, inset 0 0 14px #8e72ff22}
+    .nav{border:1px solid transparent;border-radius:12px}.nav.active,.nav:hover{background:linear-gradient(100deg,#12334a,#1b2140);border-color:#2c6680;box-shadow:inset 0 0 18px #4ad9ff0b,0 0 20px #2d9dcc12}.nav span{color:#74e5f5}
+    main{max-width:1240px;padding:clamp(18px,3vw,42px)}
+    .top{border-bottom:1px solid #2b567044;padding-bottom:18px}
+    .eyebrow{color:#79e6f5;letter-spacing:2.4px}
+    h1{letter-spacing:-.035em;text-shadow:0 0 26px #57caff16}
+    .status{background:#0c1d30;border-color:#31617a;color:#c5e8fa;box-shadow:inset 0 0 16px #4bdcff0a,0 0 18px #4bdcff0a}
+    .card{position:relative;background:linear-gradient(145deg,#0d1c30f5,#091322f7);border:1px solid #28516e;border-radius:20px;box-shadow:0 20px 55px #0005,inset 0 1px #ffffff0b}
+    .welcome{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:210px;margin-bottom:16px;padding:26px 30px;overflow:hidden;background:radial-gradient(ellipse at 76% 48%,#1d9bb522,transparent 32%),linear-gradient(115deg,#102942,#0a1728 62%,#15152d);border-color:#36718a;box-shadow:0 0 35px #28b7e51a,inset 0 1px #ffffff12}
+    .welcome:after{content:none}.welcome-copy{position:relative;z-index:1;max-width:610px}.welcome-kicker{display:flex;align-items:center;gap:9px;color:#8ceaf5;font-size:10px;font-weight:800;letter-spacing:2px;margin-bottom:12px}.pulse-dot{width:7px;height:7px;border-radius:50%;background:#6af5e8;box-shadow:0 0 12px #6af5e8;animation:auroraPulse 2s infinite}.welcome h2{font-size:clamp(25px,3vw,34px);letter-spacing:-.03em}.welcome p{color:#b5c9dc;max-width:520px;margin:0 0 16px}.welcome-tags{display:flex;flex-wrap:wrap;gap:7px}.welcome-tags span{font-size:10px;letter-spacing:.04em;color:#c6dff1;padding:5px 9px;border:1px solid #37617b;border-radius:999px;background:#0b2033a8}
+    .neural-orb{position:relative;flex:0 0 176px;width:176px;height:150px;display:grid;place-items:center;margin-right:22px;filter:drop-shadow(0 0 18px #4cd8ff28)}
+    .orb-core{z-index:2;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:800;letter-spacing:2px;color:#d9ffff;background:radial-gradient(circle at 35% 25%,#3a7e9e,#172b51 56%,#171832);border:1px solid #83f4ff;box-shadow:0 0 18px #5be8ff88,inset 0 0 22px #9a7cff55}
+    .orb-ring{position:absolute;border:1px solid #58dfff99;border-radius:50%;transform:rotate(-24deg);box-shadow:0 0 12px #49dfff22}.ring-one{width:132px;height:82px}.ring-two{width:158px;height:112px;border-color:#ad80ff88;transform:rotate(48deg)}
+    .orb-node{position:absolute;width:8px;height:8px;border-radius:50%;background:#7cf6f0;box-shadow:0 0 12px #64f4ff}.node-one{top:13px;left:50px}.node-two{right:4px;top:62px;background:#bd8aff;box-shadow:0 0 12px #bd8aff}.node-three{bottom:12px;left:38px;background:#69baff}
+    .orb-caption{position:absolute;bottom:-3px;color:#87b9d4;font-size:8px;letter-spacing:2px}
+    .view#home>.card:not(.welcome){background:linear-gradient(145deg,#0b192b,#081321);border-color:#2a526d}
+    .chat-tools{padding-bottom:8px;border-bottom:1px solid #23425a55}.chat-tools .eyebrow{font-size:11px}.iconbtn{border-radius:13px;background:linear-gradient(145deg,#142c43,#101a2d);border-color:#38627c;box-shadow:0 0 18px #35c7ed12}
+    .chat{height:min(56vh,590px);min-height:300px;gap:14px}
+    .msg{background:linear-gradient(145deg,#13263b,#0e1b2d);border-color:#2d526e;border-radius:17px;box-shadow:0 8px 24px #0003}.msg.user{background:linear-gradient(135deg,#123d59,#202047);border-color:#387d9b}.msg small{color:#82d9eb;letter-spacing:1.5px}
+    .composer{position:sticky;bottom:0;z-index:2;align-items:stretch;padding:14px 0 4px;background:linear-gradient(180deg,#09152400,#091524 22%)}.composer input,.field{background:#071321;border-color:#31536d;border-radius:13px}.composer input:focus,.field:focus{border-color:#62dced;box-shadow:0 0 0 3px #52d9ed1c,0 0 20px #52d9ed12}
+    .primary{background:linear-gradient(120deg,#167fae,#3156a1 68%,#59448e);border:1px solid #5796bd;box-shadow:0 5px 18px #248bc42b}.secondary{background:linear-gradient(145deg,#152b40,#171d38);border-color:#345c78}
+    .tile,.item,.chat-menu{background:linear-gradient(145deg,#0e2033,#0a1626);border-color:#294e69}
+    .notice{background:#10253a;border-left-color:#6be5ed;color:#c2d8e9}
+    .mobile-nav{background:#071321ed;border-top:1px solid #2a526c;box-shadow:0 -12px 34px #0005,0 -1px 14px #41c7e50a;backdrop-filter:blur(20px)}
+    .mobile-nav button.active{color:#7ee9f2;text-shadow:0 0 14px #5bd9f5}
+    .md-table-wrap{border-color:#315873}.md-table th{background:#162d43}.md-table tbody tr:nth-child(even){background:#102136}
+    @keyframes auroraPulse{0%,100%{opacity:1;box-shadow:0 0 12px #6af5e8}50%{opacity:.55;box-shadow:0 0 4px #6af5e8}}
+    @media(max-width:720px){
+      .shell{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+      main{padding:16px 12px 30px}.top{align-items:center;margin-bottom:14px;padding:4px 3px 13px}.top h1{font-size:26px}.status{font-size:9px;padding:7px 9px}
+      .welcome{min-height:172px;padding:20px 18px;gap:4px;border-radius:18px}.welcome-copy{max-width:calc(100% - 88px)}.welcome-kicker{font-size:8px;letter-spacing:1.2px;gap:6px}.welcome h2{font-size:24px}.welcome p{font-size:12px;line-height:1.55;margin-bottom:12px}.welcome-tags{gap:5px}.welcome-tags span{font-size:8px;padding:4px 6px}
+      .neural-orb{flex:0 0 88px;width:88px;height:108px;margin:0 -8px 0 0;transform:scale(.72);transform-origin:center}.orb-caption{font-size:7px;white-space:nowrap}
+      .card{padding:15px;border-radius:17px}.chat{height:48vh;min-height:260px;padding:12px 1px}.msg{max-width:96%;padding:11px 12px}.composer{gap:6px;flex-wrap:wrap}.composer input{flex:1 1 100%;min-height:48px}.composer .web-search,.composer #micBtn,.composer .primary{flex:1 1 0;min-height:43px}.composer .primary{padding:10px 12px}.search-note{font-size:11px;line-height:1.5;color:#92a9bd;padding:7px 1px}.notice{font-size:11px;line-height:1.5}
+      .mobile-nav{padding:8px 2px calc(8px + env(safe-area-inset-bottom));gap:0}.mobile-nav button{font-size:8px;padding:5px 1px}.mobile-nav button span{font-size:18px;margin-bottom:2px}
+      .grid{grid-template-columns:1fr}
+    }
+    @media(max-width:380px){.welcome-copy{max-width:calc(100% - 68px)}.neural-orb{transform:scale(.6);margin-right:-16px}.top h1{font-size:23px}}
+    @media(prefers-reduced-motion:reduce){.pulse-dot{animation:none}}
+
   </style>
 </head>
 <body>
@@ -139,7 +184,7 @@
   <main>
     <div class="top"><div><div class="eyebrow">Assistente pessoal</div><h1 id="pageTitle">Bom ter você aqui.</h1></div><div class="status">● Aplicativo pronto</div></div>
     <section class="view active" id="home">
-      <div class="card welcome"><h2>Olá, senhor.</h2><p>Sou a AURORA. Posso conversar com o modelo de inteligência artificial conectado e ajudar a organizar suas informações.</p></div>
+      <div class="card welcome"><div class="welcome-copy"><div class="welcome-kicker"><span class="pulse-dot"></span> AURORA // NEURAL WORKSPACE</div><h2>Olá, senhor.</h2><p>Seu ambiente inteligente para conversar, organizar contexto e acompanhar suas iniciativas.</p><div class="welcome-tags"><span>Raciocínio</span><span>Memória</span><span>Assistente pessoal</span></div></div><div class="neural-orb" aria-hidden="true"><div class="orb-ring ring-one"></div><div class="orb-ring ring-two"></div><div class="orb-core">AI</div><i class="orb-node node-one"></i><i class="orb-node node-two"></i><i class="orb-node node-three"></i><span class="orb-caption">AURORA CORE</span></div></div>
       <div class="card">
         <div class="chat-tools"><div class="eyebrow">Conversa</div><button class="secondary iconbtn" type="button" id="chatSettingsBtn" aria-expanded="false" aria-controls="chatMenu" title="Configurações do chat">⚙</button></div><div class="chat-menu" id="chatMenu"><div class="chat-menu-actions"><button class="primary" type="button" id="newChatBtn">＋ Nova conversa</button><button class="secondary" type="button" id="resetChatBtn">↻ Limpar conversa atual</button></div><div class="chat-menu-label">Conversas salvas neste dispositivo</div><div class="chat-history" id="chatHistory"></div></div><div class="chat" id="chat" aria-live="polite"></div>
         <form class="composer" id="chatForm"><input id="messageInput" autocomplete="off" placeholder="Digite uma mensagem..." aria-label="Mensagem"><button class="secondary web-search" type="button" id="webSearchBtn" aria-pressed="false" title="Ativar pesquisa na internet">⌕ Web</button><button class="secondary iconbtn" type="button" id="micBtn" title="Ditado por voz">🎙</button><button class="primary" type="submit">Enviar</button></form>
