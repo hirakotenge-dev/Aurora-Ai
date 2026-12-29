@@ -212,6 +212,16 @@ main{max-width:1240px;padding:clamp(14px,2.5vw,32px);min-height:100vh}
 @media(prefers-reduced-motion:reduce){#dashboardDrawer,.drawer-backdrop,.edge-handle{transition:none}}
 
   
+/* Dashboard overlay is mounted directly under body to escape app stacking contexts. */
+body>#drawerBackdrop{position:fixed!important;inset:0!important;z-index:9000!important;display:block!important}
+body>#drawerBackdrop.open{opacity:1!important;visibility:visible!important}
+body>#dashboardDrawer{display:block!important;position:fixed!important;z-index:9001!important;top:0!important;bottom:0!important;left:0!important;right:auto!important;width:min(290px,84vw)!important;height:100vh!important;height:100dvh!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;background:linear-gradient(165deg,#0b2034,#080f1d 78%)!important;transform:translate3d(-110%,0,0)!important;overflow-y:auto!important}
+body>#dashboardDrawer.open{transform:translate3d(0,0,0)!important}
+body>#dashboardDrawer nav{display:grid!important;gap:8px!important;visibility:visible!important;opacity:1!important}
+body>#dashboardDrawer .nav{display:flex!important;align-items:center!important;visibility:visible!important;opacity:1!important;min-height:48px!important;color:#d9efff!important;background:#10263b!important;border:1px solid #294e69!important;border-radius:12px!important;padding:12px!important;text-align:left!important}
+body>#dashboardDrawer .nav span{margin-right:10px;color:#7de8f3!important}
+body>#edgeHandle{position:fixed!important;z-index:9002!important;display:block!important;visibility:visible!important;opacity:1!important}
+
 /* Hard override: keep the mobile drawer above its backdrop and the app shell. */
 #drawerBackdrop{z-index:999!important}
 #drawerBackdrop.open{opacity:1!important;visibility:visible!important}
@@ -223,22 +233,22 @@ main{max-width:1240px;padding:clamp(14px,2.5vw,32px);min-height:100vh}
   </style>
 </head>
 <body>
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside id="dashboardDrawer" aria-label="Painel de navegação" aria-hidden="true">
+  <div class="brand"><div class="brand-mark">✦</div>AURORA AI</div>
+  <div class="drawer-heading">DASHBOARD</div>
+  <nav id="sideNav">
+    <button class="nav active" data-view="home"><span>⌂</span>Início</button>
+    <button class="nav" data-view="memory"><span>◈</span>Memória</button>
+    <button class="nav" data-view="projects"><span>▣</span>Projetos</button>
+    <button class="nav" data-view="tasks"><span>✓</span>Tarefas</button>
+    <button class="nav" data-view="automations"><span>⟳</span>Automações</button>
+    <button class="nav" data-view="settings"><span>⚙</span>Configurações</button>
+  </nav>
+  <div class="side-note">AURORA NEURAL WORKSPACE<br>Seus dados permanecem protegidos.</div>
+</aside>
+<button class="edge-handle" id="edgeHandle" type="button" aria-label="Abrir painel" aria-controls="dashboardDrawer" aria-expanded="false">›</button>
 <div class="shell">
-  <div class="drawer-backdrop" id="drawerBackdrop"></div>
-  <aside id="dashboardDrawer" aria-label="Painel de navegação" aria-hidden="true">
-    <div class="brand"><div class="brand-mark">✦</div>AURORA AI</div>
-    <div class="drawer-heading">DASHBOARD</div>
-    <nav id="sideNav">
-      <button class="nav active" data-view="home"><span>⌂</span>Início</button>
-      <button class="nav" data-view="memory"><span>◈</span>Memória</button>
-      <button class="nav" data-view="projects"><span>▣</span>Projetos</button>
-      <button class="nav" data-view="tasks"><span>✓</span>Tarefas</button>
-      <button class="nav" data-view="automations"><span>⟳</span>Automações</button>
-      <button class="nav" data-view="settings"><span>⚙</span>Configurações</button>
-    </nav>
-    <div class="side-note">AURORA NEURAL WORKSPACE<br>Seus dados permanecem protegidos.</div>
-  </aside>
-  <button class="edge-handle" id="edgeHandle" type="button" aria-label="Abrir painel" aria-controls="dashboardDrawer" aria-expanded="false">›</button>
   <main>
     <div class="top"><div class="brand top-brand"><div class="brand-mark">✦</div>AURORA AI</div><div class="top-actions"><div class="status">● Online</div><button class="dashboard-btn" id="dashboardBtn" type="button" aria-controls="dashboardDrawer" aria-expanded="false"><span>☷</span> Dashboard</button></div></div>
     <section class="view active" id="home">
