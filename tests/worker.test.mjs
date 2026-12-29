@@ -371,6 +371,36 @@ test("executa ferramentas em turnos sucessivos e usa o resultado anterior", asyn
   }
 });
 
+test("limita a execução a quatro chamadas de ferramenta por mensagem", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  let modelCalls = 0;
+  env.AI.run = async (model, input) => {
+    modelCalls++;
+    if (input.tool_choice === "none") {
+      assert.equal(input.messages.filter(message => message.role === "tool").length, 4);
+      return { response: "Interrompi a execução ao atingir o limite de segurança." };
+    }
+    const callNumber = modelCalls;
+    return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+      id: "bounded-call-" + callNumber, type: "function",
+      function: { name: "list_tasks", arguments: JSON.stringify({ status: "all" }) }
+    }] } }] };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.toolsUsed.length, 4);
+    assert.equal(modelCalls, 5);
+    assert.ok(body.toolsUsed.every(item => item.name === "list_tasks" && item.success));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("conclui uma tarefa pelo título exato", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
