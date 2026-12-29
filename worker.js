@@ -104,7 +104,7 @@ export default {
    const content=typeof body.content==="string"?body.content.trim():"";
    const category=["general","technical","preference","project"].includes(body.category)?body.category:"general";
    if(!content||content.length>4000) return json({error:"A memória deve conter entre 1 e 4.000 caracteres."},400,headers);
-   if(/\\b(?:senha|password|token|api[_ -]?key|secret|chave privada)\\b\\s*[:=]\\s*\\S+/i.test(content)||/\\bBearer\\s+[A-Za-z0-9._~-]{24,}\\b/i.test(content)||/\\bsk-[A-Za-z0-9]{20,}\\b/i.test(content)) return json({error:"Não armazene senhas, tokens, chaves ou segredos na memória."},400,headers);
+   if(/\b(?:senha|password|token|api[_ -]?key|secret|chave privada)\b\s*[:=]\s*\S+/i.test(content)||/\bBearer\s+[A-Za-z0-9._~-]{24,}\b/i.test(content)||/\bsk-[A-Za-z0-9]{20,}\b/i.test(content)) return json({error:"Não armazene senhas, tokens, chaves ou segredos na memória."},400,headers);
    const id=crypto.randomUUID(),now=new Date().toISOString();
    try {
     await env.MEMORY.prepare("INSERT INTO memories (id,category,content,created_at,updated_at) VALUES (?,?,?,?,?)").bind(id,category,content,now,now).run();
