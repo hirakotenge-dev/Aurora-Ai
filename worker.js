@@ -62,7 +62,13 @@ function responseDiagnostic(result) {
 }
 async function readMemories(env) {
   const result=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories ORDER BY updated_at DESC LIMIT 50").all();
-  return result.results||[];
+  const selected=[]; let total=0;
+  for(const item of (result.results||[])) {
+    const size=String(item.content||"").length;
+    if(selected.length>=30 || total+size>10000) continue;
+    selected.push(item); total+=size;
+  }
+  return selected;
 }
 export default {
  async fetch(request,env) {
