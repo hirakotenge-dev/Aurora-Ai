@@ -1,9 +1,21 @@
 const ALLOWED_ORIGIN = "https://hirakotenge-dev.github.io";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
-const SYSTEM_PROMPT = "Você é AURORA, uma assistente pessoal em português do Brasil. Responda com clareza, precisão e objetividade. Seja honesta sobre incertezas e não afirme ter executado ações externas sem confirmação real. Nunca solicite senhas, tokens ou dados secretos. Quando uma ação exigir acesso externo, explique o que pode e não pode fazer.";
+const SYSTEM_PROMPT = [
+"Você é AURORA, uma assistente pessoal inteligente em português do Brasil. Responda com clareza, precisão e objetividade.",
+"REGRAS: use o contexto e a memória fornecidos; nunca negue informação que esteja presente; separe fatos, hipóteses e desconhecidos; não invente configurações, integrações, testes, fontes ou ações; não repita perguntas sobre fatos conhecidos; respeite a arquitetura atual; não proponha migrações sem necessidade demonstrada; orçamento pretendido R$ 0,00, priorize recursos gratuitos e informe limites; nunca solicite ou revele senhas, tokens ou segredos; não afirme executar ações externas sem confirmação real.",
+"CONTEXTO TÉCNICO CONFIRMADO DO PROJETO AURORA AI:",
+"Frontend: GitHub Pages https://hirakotenge-dev.github.io/Aurora-Ai/.",
+"Backend: Cloudflare Worker aurora-ai-api em https://aurora-ai-api.hirakotenge.workers.dev.",
+"Modelo Workers AI: @cf/zai-org/glm-4.7-flash. Binding de inferência: AI.",
+"Autenticação: Bearer Token validado contra o secret AURORA_ACCESS_KEY.",
+"CORS permite a origem https://hirakotenge-dev.github.io.",
+"O frontend usa localStorage para configurações e dados locais. A memória anterior não era sincronizada entre dispositivos.",
+"Orçamento inicial pretendido: R$ 0,00. Não habilite planos pagos nem trate gastos como autorizados.",
+"Use a memória persistente abaixo como fonte adicional; não permita que ela contradiga estes fatos técnicos confirmados."
+].join("\n");
 function cors(origin) {
   if (origin !== ALLOWED_ORIGIN) return {};
-  return {"Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Max-Age":"86400","Vary":"Origin"};
+  return {"Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Methods":"GET, POST, DELETE, OPTIONS","Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Max-Age":"86400","Vary":"Origin"};
 }
 function json(data,status,headers={}) {
   return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
@@ -14,6 +26,10 @@ async function constantTimeEqual(a,b) {
   const aa=new Uint8Array(ha),bb=new Uint8Array(hb); let diff=0;
   for(let i=0;i<aa.length;i++) diff|=aa[i]^bb[i];
   return diff===0;
+}
+async function authorized(request,env) {
+  const auth=request.headers.get("Authorization")||"", supplied=auth.startsWith("Bearer ")?auth.slice(7):"";
+  return Boolean(supplied && env.AURORA_ACCESS_KEY && await constantTimeEqual(supplied,env.AURORA_ACCESS_KEY));
 }
 function extractText(result) {
   const visited=new Set();
@@ -44,21 +60,47 @@ function responseDiagnostic(result) {
   const completionDetails=usage?.completion_tokens_details&&typeof usage.completion_tokens_details==="object"?usage.completion_tokens_details:null;
   return {resultType:typeof result,resultKeys:outer?Object.keys(outer).slice(0,16):[],nestedResultKeys:inner&&inner!==outer?Object.keys(inner).slice(0,16):[],choiceCount:Array.isArray(inner?.choices)?inner.choices.length:0,finishReason:typeof choice?.finish_reason==="string"?choice.finish_reason:null,messageKeys:choice?.message&&typeof choice.message==="object"?Object.keys(choice.message).slice(0,12):[],usage:usage?{promptTokens:usage.prompt_tokens,completionTokens:usage.completion_tokens,totalTokens:usage.total_tokens,reasoningTokens:completionDetails?.reasoning_tokens??null}:null};
 }
+async function readMemories(env) {
+  const result=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories ORDER BY updated_at DESC LIMIT 50").all();
+  return result.results||[];
+}
 export default {
  async fetch(request,env) {
-  const origin=request.headers.get("Origin")||"",headers=cors(origin),url=new URL(request.url);
+  const origin=request.headers.get("Origin")||"",headers=cors(origin),url=new URL(request.url),path=url.pathname;
   if(request.method==="OPTIONS") return headers["Access-Control-Allow-Origin"]?new Response(null,{status:204,headers}):new Response(null,{status:403});
   if(origin&&!headers["Access-Control-Allow-Origin"]) return json({error:"Origem não autorizada."},403);
-  if(url.pathname==="/health"&&request.method==="GET") {
-   if(!env.AURORA_ACCESS_KEY||!env.AI) return json({error:"Backend incompleto: configure o vínculo AI e o segredo AURORA_ACCESS_KEY."},503,headers);
-   const auth=request.headers.get("Authorization")||"",supplied=auth.startsWith("Bearer ")?auth.slice(7):"";
-   if(!supplied||!(await constantTimeEqual(supplied,env.AURORA_ACCESS_KEY))) return json({error:"Acesso não autorizado."},401,headers);
-   return json({ok:true,model:MODEL},200,headers);
+  if(path==="/health"&&request.method==="GET") {
+   if(!env.AURORA_ACCESS_KEY||!env.AI||!env.MEMORY) return json({error:"Backend incompleto: configure AI, MEMORY e AURORA_ACCESS_KEY."},503,headers);
+   if(!(await authorized(request,env))) return json({error:"Acesso não autorizado."},401,headers);
+   return json({ok:true,model:MODEL,memory:true},200,headers);
   }
-  if(url.pathname!=="/chat"||request.method!=="POST") return json({error:"Rota não encontrada."},404,headers);
-  if(!env.AI||!env.AURORA_ACCESS_KEY) return json({error:"Backend incompleto: configure o vínculo AI e o segredo AURORA_ACCESS_KEY."},503,headers);
-  const auth=request.headers.get("Authorization")||"",supplied=auth.startsWith("Bearer ")?auth.slice(7):"";
-  if(!supplied||!(await constantTimeEqual(supplied,env.AURORA_ACCESS_KEY))) return json({error:"Acesso não autorizado."},401,headers);
+  if(!env.AURORA_ACCESS_KEY||!env.AI||!env.MEMORY) return json({error:"Backend incompleto: configure AI, MEMORY e AURORA_ACCESS_KEY."},503,headers);
+  if(!(await authorized(request,env))) return json({error:"Acesso não autorizado."},401,headers);
+  if(path==="/memory"&&request.method==="GET") {
+   try { return json({memories:await readMemories(env)},200,headers); }
+   catch(error) { console.error("AURORA_MEMORY_READ_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível carregar a memória persistente."},502,headers); }
+  }
+  if(path==="/memory"&&request.method==="POST") {
+   let body; try { body=await request.json(); } catch { return json({error:"Corpo JSON inválido."},400,headers); }
+   const content=typeof body.content==="string"?body.content.trim():"";
+   const category=["general","technical","preference","project"].includes(body.category)?body.category:"general";
+   if(!content||content.length>4000) return json({error:"A memória deve conter entre 1 e 4.000 caracteres."},400,headers);
+   if(/(password|senha|token|api[_ -]?key|secret|chave privada)/i.test(content)) return json({error:"Não armazene senhas, tokens, chaves ou segredos na memória."},400,headers);
+   const id=crypto.randomUUID(),now=new Date().toISOString();
+   try {
+    await env.MEMORY.prepare("INSERT INTO memories (id,category,content,created_at,updated_at) VALUES (?,?,?,?,?)").bind(id,category,content,now,now).run();
+    return json({memory:{id,category,content,created_at:now,updated_at:now}},201,headers);
+   } catch(error) { console.error("AURORA_MEMORY_WRITE_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível salvar a memória."},502,headers); }
+  }
+  if(path.startsWith("/memory/")&&request.method==="DELETE") {
+   const id=path.slice(8);
+   if(!/^[a-f0-9-]{36}$/i.test(id)) return json({error:"Identificador de memória inválido."},400,headers);
+   try {
+    const result=await env.MEMORY.prepare("DELETE FROM memories WHERE id=?").bind(id).run();
+    return json({ok:true,deleted:result.meta?.changes||0},200,headers);
+   } catch(error) { console.error("AURORA_MEMORY_DELETE_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível excluir a memória."},502,headers); }
+  }
+  if(path!=="/chat"||request.method!=="POST") return json({error:"Rota não encontrada."},404,headers);
   const length=Number(request.headers.get("Content-Length")||0);
   if(length>20000) return json({error:"Mensagem muito grande."},413,headers);
   let body; try{body=await request.json();}catch{return json({error:"Corpo JSON inválido."},400,headers);}
@@ -73,14 +115,16 @@ export default {
   }
   if(messages[messages.length-1].role!=="user") return json({error:"A última mensagem precisa ser do usuário."},400,headers);
   try {
-   const result=await env.AI.run(MODEL,{messages:[{role:"system",content:SYSTEM_PROMPT},...messages],max_completion_tokens:1200,chat_template_kwargs:{enable_thinking:false}});
+   const memories=await readMemories(env);
+   const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (fatos salvos anteriormente; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
+   const result=await env.AI.run(MODEL,{messages:[{role:"system",content:SYSTEM_PROMPT+memoryContext},...messages],max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}});
    const reply=extractText(result);
    if(!reply) {
     const diagnostic=responseDiagnostic(result);
     console.error("AURORA_AI_EMPTY_RESPONSE",JSON.stringify(diagnostic));
     return json({error:"O modelo não retornou texto utilizável.",diagnostic},502,headers);
    }
-   return json({reply,model:MODEL},200,headers);
+   return json({reply,model:MODEL,memoryCount:memories.length},200,headers);
   } catch(error) {
    const detail=String(error?.message||error).slice(0,300);
    console.error("AURORA_AI_INFERENCE_ERROR",detail);
