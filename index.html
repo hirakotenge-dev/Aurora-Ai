@@ -211,6 +211,15 @@ main{max-width:1240px;padding:clamp(14px,2.5vw,32px);min-height:100vh}
 @media(max-width:380px){.status{display:none}.composer .web-search{padding:8px}.composer .primary{padding:9px}}
 @media(prefers-reduced-motion:reduce){#dashboardDrawer,.drawer-backdrop,.edge-handle{transition:none}}
 
+  
+/* Hard override: keep the mobile drawer above its backdrop and the app shell. */
+#drawerBackdrop{z-index:999!important}
+#drawerBackdrop.open{opacity:1!important;visibility:visible!important}
+#dashboardDrawer{display:block!important;position:fixed!important;z-index:1000!important;top:0!important;bottom:0!important;left:0!important;right:auto!important;width:min(290px,84vw)!important;height:100vh!important;height:100dvh!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;background:#081526!important;transform:translate3d(-110%,0,0)!important}
+#dashboardDrawer.open{transform:translate3d(0,0,0)!important}
+#dashboardDrawer nav,#dashboardDrawer .nav{visibility:visible!important;opacity:1!important}
+#edgeHandle{z-index:1001!important}
+
   </style>
 </head>
 <body>
