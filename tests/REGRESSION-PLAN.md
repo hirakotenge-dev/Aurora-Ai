@@ -55,7 +55,7 @@ Este plano separa testes automatizados, testes manuais no Android e verificaçõ
 - [ ] Memória continua disponível após nova conversa e recarga.
 
 ## G. Pesquisa web
-- [ ] Pesquisa só é chamada quando ativada pelo usuário.
+- [ ] Pesquisa é acionada automaticamente pelo backend quando a solicitação depende de informação externa/atual ou quando o usuário pede pesquisa; perguntas estáveis não acionam Tavily.
 - [ ] Resultados com URL válida entram no contexto e são exibidos como fontes.
 - [ ] Nenhum resultado utilizável é tratado como ausência de fontes.
 - [ ] 429, 401/403, timeout e erro de rede acionam fallback honesto.
@@ -67,8 +67,8 @@ Este plano separa testes automatizados, testes manuais no Android e verificaçõ
 - [ ] Navegação entre Início, Memória, Projetos, Tarefas, Automações e Configurações.
 - [ ] Projetos e tarefas locais sobrevivem a recarga.
 - [ ] Chat mantém múltiplas conversas e renderiza Markdown com escape HTML.
-- [ ] Botão Web alterna estado e aria-pressed.
-- [ ] Configuração de endpoint/token é salva e pode ser testada.
+- [ ] Interface informa “Web automática”; não há botão manual obrigatório nem estado de alternância.
+- [ ] Configuração de endpoint/token é salva e pode ser testada; erros de rede/CORS/Worker são distinguidos de erros de pesquisa externa.
 - [ ] Exportação gera JSON com dados locais.
 - [ ] Limpeza local exige confirmação e não apaga memória remota.
 - [ ] Layout responsivo, teclado e foco visível em Android e desktop.
