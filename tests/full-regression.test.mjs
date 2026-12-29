@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
+import vm from "node:vm";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
@@ -160,6 +161,15 @@ test("memória: comando conversacional salva uma vez e reconhece duplicata", asy
   assert.equal(env.memories.length, 1);
 });
 
+test("interface: scripts JavaScript embutidos têm sintaxe válida", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+    .map(match => match[1])
+    .filter(source => source.trim());
+  assert.ok(scripts.length > 0, "A interface deve conter ao menos um script embutido.");
+  for (const source of scripts) new vm.Script(source);
+});
+
 test("interface: mantém navegação, áreas, conexão, exportação e PWA", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const requiredIds = [
@@ -194,7 +204,7 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   assert.ok(html.includes("function closeDashboard("));
   assert.match(html, /SpeechRecognition/);
   assert.match(html, /Web automática/);
-  assert.match(html, /function describeConnectionError\\(/);
+  assert.match(html, /function describeConnectionError\(/);
   assert.match(html, /não comprova falha da pesquisa web/);
   assert.match(html, /decide automaticamente quando consultar a internet/);
   assert.doesNotMatch(html, /webSearchEnabled/);
