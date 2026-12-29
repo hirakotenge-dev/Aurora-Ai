@@ -190,8 +190,12 @@ function extractToolCalls(result) {
 }
 function hasExplicitTaskMutationIntent(name, userText) {
   const text = String(userText || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (name === "create_task") return /\b(crie|criar|adicione|adicionar|registre|registrar|inclua|incluir|coloque|colocar|anote|anotar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
-  if (name === "complete_task") return /\b(conclua|concluir|finalize|finalizar|marque|marcar|complete|completar|termine|terminar|encerre|encerrar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
+  const createVerb = /\b(crie|criar|adicione|adicionar|registre|registrar|inclua|incluir|coloque|colocar|anote|anotar)\b/;
+  const completeVerb = /\b(conclua|concluir|finalize|finalizar|marque|marcar|complete|completar|termine|terminar|encerre|encerrar)\b/;
+  const negated = /\b(nao|nunca|jamais|sem)\b(?:\s+\w+){0,5}\s+\b(crie|criar|adicione|adicionar|registre|registrar|inclua|incluir|coloque|colocar|anote|anotar|conclua|concluir|finalize|finalizar|marque|marcar|complete|completar|termine|terminar|encerre|encerrar)\b/.test(text);
+  if (negated) return false;
+  if (name === "create_task") return createVerb.test(text) && /\b(tarefa|tarefas)\b/.test(text);
+  if (name === "complete_task") return completeVerb.test(text) && /\b(tarefa|tarefas)\b/.test(text);
   return true;
 }
 function stableSerialize(value) {
