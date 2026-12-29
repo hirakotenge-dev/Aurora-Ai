@@ -223,7 +223,7 @@ test("fornece decomposição matemática verificável para multiplicação de do
         verifiedResult: 391
       }
     });
-    assert.equal(body.reply, "17 × 23 = 391.\\n\\nDecomposição em dezenas e unidades:\\n17 × 20 = 340\\n17 × 3 = 51\\n340 + 51 = 391\\nResultado verificado: 391.");
+    assert.equal(body.reply, "17 × 23 = 391.\n\nDecomposição em dezenas e unidades:\n17 × 20 = 340\n17 × 3 = 51\n340 + 51 = 391\nResultado verificado: 391.");
     assert.deepEqual(body.toolsUsed, [{ name: "calculate", success: true }]);
   } finally {
     globalThis.fetch = originalFetch;
@@ -254,7 +254,7 @@ test("preserva a precisão de multiplicações inteiras grandes", async () => {
     assert.equal(response.status, 200);
     assert.equal(toolResult.result, 12345678901230);
     assert.equal(toolResult.breakdown.verifiedResult, 12345678901230);
-    assert.equal(body.reply, "1234567890123 × 10 = 12345678901230.\\n\\nDecomposição em dezenas e unidades:\\n1234567890123 × 10 = 12345678901230\\n1234567890123 × 0 = 0\\n12345678901230 + 0 = 12345678901230\\nResultado verificado: 12345678901230.");
+    assert.equal(body.reply, "1234567890123 × 10 = 12345678901230.\n\nDecomposição em dezenas e unidades:\n1234567890123 × 10 = 12345678901230\n1234567890123 × 0 = 0\n12345678901230 + 0 = 12345678901230\nResultado verificado: 12345678901230.");
   } finally {
     globalThis.fetch = originalFetch;
   }
