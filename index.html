@@ -165,12 +165,57 @@
     @media(max-width:380px){.welcome-copy{max-width:calc(100% - 68px)}.neural-orb{transform:scale(.6);margin-right:-16px}.top h1{font-size:23px}}
     @media(prefers-reduced-motion:reduce){.pulse-dot{animation:none}}
 
+
+/* Compact chat-first layout with a pull-out dashboard */
+.shell{display:block;max-width:1500px;min-height:100vh;padding:0}
+#dashboardDrawer{position:fixed;z-index:30;inset:0 auto 0 0;width:min(290px,82vw);height:100dvh;padding:26px 18px;background:linear-gradient(165deg,#0b2034f7,#080f1dfc 70%);border-right:1px solid #3a718f;box-shadow:22px 0 65px #0009;backdrop-filter:blur(24px);transform:translateX(-105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);overflow-y:auto}
+#dashboardDrawer.open{transform:translateX(0)}
+.drawer-heading{margin:26px 8px 10px;color:#75dff0;font-size:10px;font-weight:800;letter-spacing:2px}
+#dashboardDrawer nav{display:grid;gap:8px}
+#dashboardDrawer .nav{display:flex;align-items:center;min-height:48px;font-size:14px}
+.drawer-backdrop{position:fixed;inset:0;z-index:29;background:#02081299;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;backdrop-filter:blur(3px)}
+.drawer-backdrop.open{opacity:1;visibility:visible}
+.edge-handle{position:fixed;z-index:28;left:0;top:44%;width:17px;height:78px;padding:0;border:1px solid #4b9dbb;border-left:0;border-radius:0 13px 13px 0;background:linear-gradient(180deg,#153c54ed,#171d3bed);color:#9ff5ff;font-size:25px;line-height:1;box-shadow:4px 0 20px #28c7ed24;transition:transform .25s;touch-action:pan-y}
+.edge-handle.open{transform:translateX(min(290px,82vw))}
+.top{margin:0 0 12px;padding:15px 2px 13px;align-items:center}
+.top-brand{margin:0;font-size:16px;letter-spacing:2px}
+.top-brand .brand-mark{width:29px;height:29px}
+.top-actions{display:flex;align-items:center;gap:9px}
+.dashboard-btn{display:flex;align-items:center;gap:7px;padding:9px 13px;border:1px solid #3a718f;border-radius:12px;background:linear-gradient(135deg,#12334b,#1b2140);color:#dff8ff;font-weight:700;box-shadow:0 0 18px #35c7ed14}
+.dashboard-btn span{font-size:18px;color:#7de8f3}
+main{max-width:1240px;padding:clamp(14px,2.5vw,32px);min-height:100vh}
+.view#home>.card{min-height:calc(100dvh - 112px);display:flex;flex-direction:column;padding:clamp(12px,2vw,22px)}
+.chat-tools{flex:0 0 auto}
+.chat{height:auto;min-height:0;flex:1 1 auto;max-height:none;padding:12px 4px 18px}
+.composer{position:sticky;bottom:0;z-index:3;padding:12px 0 4px;background:linear-gradient(180deg,#09152400,#091524 20%)}
+.search-note,.notice{flex:0 0 auto}
+.mobile-nav{display:none!important}
+@media(max-width:720px){
+  main{padding:10px 10px calc(12px + env(safe-area-inset-bottom))}
+  .top{margin:0 0 7px;padding:6px 3px 10px}
+  .top-brand{font-size:14px}.top-brand .brand-mark{width:27px;height:27px}
+  .top-actions{gap:6px}.status{font-size:9px;padding:6px 8px}.dashboard-btn{font-size:11px;padding:8px 10px}
+  .view#home>.card{min-height:calc(100dvh - 68px);padding:12px;border-radius:16px}
+  .chat{min-height:0;padding:9px 1px 14px;gap:10px}
+  .composer{gap:6px;flex-wrap:nowrap;padding-top:10px}
+  .composer input{flex:1 1 auto;width:10px;min-height:45px;padding:10px}
+  .composer .web-search{flex:0 0 auto;font-size:11px;padding:9px}
+  .composer #micBtn{flex:0 0 42px;min-width:42px;padding:8px}
+  .composer .primary{flex:0 0 auto;padding:10px 12px}
+  .search-note{font-size:10px;line-height:1.4;padding-top:5px}
+  .chat-tools{margin:2px 0 4px}
+}
+@media(max-width:380px){.status{display:none}.composer .web-search{padding:8px}.composer .primary{padding:9px}}
+@media(prefers-reduced-motion:reduce){#dashboardDrawer,.drawer-backdrop,.edge-handle{transition:none}}
+
   </style>
 </head>
 <body>
 <div class="shell">
-  <aside>
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside id="dashboardDrawer" aria-label="Painel de navegação" aria-hidden="true">
     <div class="brand"><div class="brand-mark">✦</div>AURORA AI</div>
+    <div class="drawer-heading">DASHBOARD</div>
     <nav id="sideNav">
       <button class="nav active" data-view="home"><span>⌂</span>Início</button>
       <button class="nav" data-view="memory"><span>◈</span>Memória</button>
@@ -179,12 +224,12 @@
       <button class="nav" data-view="automations"><span>⟳</span>Automações</button>
       <button class="nav" data-view="settings"><span>⚙</span>Configurações</button>
     </nav>
-    <div class="side-note">VERSÃO 0.2 · IA CONECTÁVEL<br>Seus dados ficam neste dispositivo.</div>
+    <div class="side-note">AURORA NEURAL WORKSPACE<br>Seus dados permanecem protegidos.</div>
   </aside>
+  <button class="edge-handle" id="edgeHandle" type="button" aria-label="Abrir painel" aria-controls="dashboardDrawer" aria-expanded="false">›</button>
   <main>
-    <div class="top"><div><div class="eyebrow">Assistente pessoal</div><h1 id="pageTitle">Bom ter você aqui.</h1></div><div class="status">● Aplicativo pronto</div></div>
+    <div class="top"><div class="brand top-brand"><div class="brand-mark">✦</div>AURORA AI</div><div class="top-actions"><div class="status">● Online</div><button class="dashboard-btn" id="dashboardBtn" type="button" aria-controls="dashboardDrawer" aria-expanded="false"><span>☷</span> Dashboard</button></div></div>
     <section class="view active" id="home">
-      <div class="card welcome"><div class="welcome-copy"><div class="welcome-kicker"><span class="pulse-dot"></span> AURORA // NEURAL WORKSPACE</div><h2>Olá, senhor.</h2><p>Seu ambiente inteligente para conversar, organizar contexto e acompanhar suas iniciativas.</p><div class="welcome-tags"><span>Raciocínio</span><span>Memória</span><span>Assistente pessoal</span></div></div><div class="neural-orb" aria-hidden="true"><div class="orb-ring ring-one"></div><div class="orb-ring ring-two"></div><div class="orb-core">AI</div><i class="orb-node node-one"></i><i class="orb-node node-two"></i><i class="orb-node node-three"></i><span class="orb-caption">AURORA CORE</span></div></div>
       <div class="card">
         <div class="chat-tools"><div class="eyebrow">Conversa</div><button class="secondary iconbtn" type="button" id="chatSettingsBtn" aria-expanded="false" aria-controls="chatMenu" title="Configurações do chat">⚙</button></div><div class="chat-menu" id="chatMenu"><div class="chat-menu-actions"><button class="primary" type="button" id="newChatBtn">＋ Nova conversa</button><button class="secondary" type="button" id="resetChatBtn">↻ Limpar conversa atual</button></div><div class="chat-menu-label">Conversas salvas neste dispositivo</div><div class="chat-history" id="chatHistory"></div></div><div class="chat" id="chat" aria-live="polite"></div>
         <form class="composer" id="chatForm"><input id="messageInput" autocomplete="off" placeholder="Digite uma mensagem..." aria-label="Mensagem"><button class="secondary web-search" type="button" id="webSearchBtn" aria-pressed="false" title="Ativar pesquisa na internet">⌕ Web</button><button class="secondary iconbtn" type="button" id="micBtn" title="Ditado por voz">🎙</button><button class="primary" type="submit">Enviar</button></form>
@@ -199,9 +244,6 @@
     <section class="view" id="settings"><div class="card stack"><h2>Configurações</h2><p class="muted">Instalação, conexão com IA e dados locais.</p><div class="tile stack"><h3>Conexão com a inteligência artificial</h3><p class="muted">Informe o endereço do Worker publicado na Cloudflare e a chave de acesso criada como segredo no servidor. Esses dados ficam apenas neste navegador.</p><label for="apiEndpoint">Endereço do servidor (URL)</label><input class="field" id="apiEndpoint" type="url" placeholder="https://aurora-ai-api.seu-nome.workers.dev"><label for="apiToken">Chave de acesso da AURORA</label><input class="field" id="apiToken" type="password" autocomplete="off" placeholder="Cole sua chave de acesso"><div class="row"><button class="primary" id="saveApiBtn" type="button">Salvar conexão</button><button class="secondary" id="testApiBtn" type="button">Testar servidor</button></div><div class="notice" id="apiStatus">Servidor ainda não configurado. A conversa continuará no modo local.</div></div><button class="primary" id="installBtn" hidden>Instalar AURORA AI</button><button class="secondary" id="exportBtn">Exportar meus dados</button><button class="secondary" id="clearBtn">Apagar dados locais</button><div class="notice" id="installHelp">No Android, abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”, quando disponível. A instalação exige que o site esteja publicado em HTTPS.</div></div></section>
   </main>
 </div>
-<nav class="mobile-nav" id="mobileNav">
-  <button class="active" data-view="home"><span>⌂</span>Início</button><button data-view="memory"><span>◈</span>Memória</button><button data-view="projects"><span>▣</span>Projetos</button><button data-view="tasks"><span>✓</span>Tarefas</button><button data-view="automations"><span>⟳</span>Automações</button><button data-view="settings"><span>⚙</span>Ajustes</button>
-</nav>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k){try{return JSON.parse(localStorage.getItem('aurora_'+k)||'[]')}catch{return[]}},set(k,v){try{localStorage.setItem('aurora_'+k,JSON.stringify(v));return true}catch(err){console.error('Falha ao salvar dados locais:',err);alert('Não foi possível salvar. Verifique o espaço disponível e as permissões do navegador.');return false}}};
@@ -237,8 +279,13 @@ function renderMemoryList(){const arr=store.get('memory');$('memoryList').innerH
 async function syncTasks(){const cfg=store.get('apiConfig');if(!cfg||!cfg.endpoint||!cfg.token)return;const local=store.get('tasks');for(let i=0;i<local.length;i++){const item=local[i];if(item&&item.id)continue;const title=typeof item==='string'?item:(item&& (item.text||item.title))||'';if(!title.trim())continue;const res=await fetch(apiBase(cfg)+'/tasks',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.token},body:JSON.stringify({title:title.trim(),description:(item&&item.description)||'',priority:(item&&item.priority)||'normal'})});const saved=await res.json().catch(()=>({}));if(!res.ok)throw new Error(saved.error||'Falha ao migrar tarefa local: HTTP '+res.status);local[i]={id:saved.task.id,text:saved.task.title,done:saved.task.status==='completed',priority:saved.task.priority,dueDate:saved.task.due_date};if(item&&item.done){const update=await fetch(apiBase(cfg)+'/tasks/'+encodeURIComponent(saved.task.id),{method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.token},body:JSON.stringify({status:'completed'})});if(!update.ok)throw new Error('Não foi possível preservar o status de uma tarefa migrada.')}store.set('tasks',local)}const res=await fetch(apiBase(cfg)+'/tasks',{headers:{Authorization:'Bearer '+cfg.token}});if(!res.ok)throw new Error('Falha ao sincronizar tarefas: HTTP '+res.status);const data=await res.json();store.set('tasks',(data.tasks||[]).map(task=>({id:task.id,text:task.title,done:task.status==='completed',priority:task.priority,dueDate:task.due_date})));renderList('tasks','taskList',true)}
 async function syncMemories(){const cfg=store.get('apiConfig');if(!cfg||!cfg.endpoint||!cfg.token)return;const local=store.get('memory');for(let i=0;i<local.length;i++){const item=local[i];if(item&&item.id)continue;const content=typeof item==='string'?item:(item&&item.text)||'';if(!content.trim())continue;const res=await fetch(apiBase(cfg)+'/memory',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.token},body:JSON.stringify({content:content.trim(),category:(item&&item.category)||'general'})});const saved=await res.json().catch(()=>({}));if(!res.ok)throw new Error(saved.error||'Falha ao migrar memória local: HTTP '+res.status);local[i]={id:saved.memory.id,text:saved.memory.content,category:saved.memory.category};store.set('memory',local)}const res=await fetch(apiBase(cfg)+'/memory',{headers:{Authorization:'Bearer '+cfg.token}});if(!res.ok)throw new Error('Falha ao sincronizar memórias: HTTP '+res.status);const data=await res.json();store.set('memory',(data.memories||[]).map(m=>({id:m.id,text:m.content,category:m.category})));renderMemoryList()}
 $('memoryForm').addEventListener('submit',async e=>{e.preventDefault();const content=$('memoryInput').value.trim();if(!content)return;if(/\b(?:senha|password|token|api[_ -]?key|secret|chave privada)\b\s*[:=]\s*\S+/i.test(content)||/\bBearer\s+[A-Za-z0-9._~-]{24,}\b/i.test(content)||/\bsk-[A-Za-z0-9]{20,}\b/i.test(content)){alert('Não guarde senhas, tokens, chaves ou segredos na memória.');return}const cfg=store.get('apiConfig');let item={text:content,category:'general'};if(cfg&&cfg.endpoint&&cfg.token){try{const res=await fetch(apiBase(cfg)+'/memory',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.token},body:JSON.stringify({content,category:'general'})});const data=await res.json();if(!res.ok)throw new Error(data.error||'HTTP '+res.status);item={id:data.memory.id,text:data.memory.content,category:data.memory.category}}catch(err){alert('Falha ao salvar no servidor: '+err.message);return}}const arr=store.get('memory');arr.unshift(item);store.set('memory',arr);$('memoryInput').value='';renderMemoryList()});
-function navigate(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===id));const names={home:'Bom ter você aqui.',memory:'Memória',projects:'Projetos',tasks:'Tarefas',automations:'Automações',settings:'Configurações'};$('pageTitle').textContent=names[id]||'AURORA AI'}
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.view)));
+function navigate(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===id));const names={home:'Bom ter você aqui.',memory:'Memória',projects:'Projetos',tasks:'Tarefas',automations:'Automações',settings:'Configurações'};if($('pageTitle'))$('pageTitle').textContent=names[id]||'AURORA AI'}
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{navigate(b.dataset.view);closeDashboard()}));
+function openDashboard(){const drawer=$('dashboardDrawer');drawer.classList.add('open');$('drawerBackdrop').classList.add('open');$('edgeHandle').classList.add('open');$('dashboardBtn').setAttribute('aria-expanded','true');$('edgeHandle').setAttribute('aria-expanded','true');drawer.setAttribute('aria-hidden','false')}
+function closeDashboard(){const drawer=$('dashboardDrawer');drawer.classList.remove('open');$('drawerBackdrop').classList.remove('open');$('edgeHandle').classList.remove('open');$('dashboardBtn').setAttribute('aria-expanded','false');$('edgeHandle').setAttribute('aria-expanded','false');drawer.setAttribute('aria-hidden','true')}
+function toggleDashboard(){if($('dashboardDrawer').classList.contains('open'))closeDashboard();else openDashboard()}
+$('dashboardBtn').addEventListener('click',toggleDashboard);$('edgeHandle').addEventListener('click',toggleDashboard);$('drawerBackdrop').addEventListener('click',closeDashboard);
+let edgeTouchStart=null;document.addEventListener('touchstart',e=>{const t=e.touches[0];if(t&&t.clientX<28)edgeTouchStart={x:t.clientX,y:t.clientY}},{passive:true});document.addEventListener('touchend',e=>{if(!edgeTouchStart)return;const t=e.changedTouches[0];if(t&&t.clientX-edgeTouchStart.x>65&&Math.abs(t.clientY-edgeTouchStart.y)<90)openDashboard();else if(t&&edgeTouchStart.x<80&&edgeTouchStart.x-t.clientX>65)closeDashboard();edgeTouchStart=null},{passive:true});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDashboard()});
 $('micBtn').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('Ditado por voz não é suportado neste navegador.');return}const r=new SR();r.lang='pt-BR';r.onresult=e=>$('messageInput').value=e.results[0][0].transcript;r.onerror=()=>alert('Não foi possível usar o microfone. Verifique a permissão do navegador.');r.start()};
 function updateChatConnectionNotice(){const cfg=store.get('apiConfig');$('chatConnectionNotice').textContent=cfg&&cfg.endpoint&&cfg.token?'Conexão configurada. A AURORA enviará suas mensagens ao servidor de IA.':'Modo local ativo. Configure o servidor e a chave em Ajustes para ativar a IA.'}
 function loadApiSettings(){const cfg=store.get('apiConfig');if(cfg&&cfg.endpoint){$('apiEndpoint').value=cfg.endpoint;$('apiToken').value=cfg.token||'';$('apiStatus').textContent='Conexão salva neste dispositivo. Use “Testar servidor” para verificar o backend.';$('apiStatus').style.borderColor='var(--blue)'}updateChatConnectionNotice();syncMemories().catch(err=>{console.warn(err);$('apiStatus').textContent='Conexão salva, mas a sincronização de memória falhou: '+err.message});syncTasks().catch(err=>console.warn('Falha ao sincronizar tarefas:',err))}
