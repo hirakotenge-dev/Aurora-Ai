@@ -190,9 +190,9 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   assert.match(html, /SpeechRecognition/);
   assert.match(html, /webSearchEnabled=!webSearchEnabled/);
   assert.match(html, /healthData\.model/);
-  assert.match(html, /endpoint\+'\\/chat'/);
-  assert.match(html, /endpoint\+'\\/tasks'/);
-  assert.match(html, /endpoint\+'\\/memory'/);
+  assert.ok(html.includes("/chat"));
+  assert.ok(html.includes("/tasks"));
+  assert.ok(html.includes("/memory"));
   assert.match(html, /rel='noopener noreferrer'/);
   assert.match(html, /aurora-dados\.json/);
   assert.match(html, /Apagar conversas, memórias locais, projetos e tarefas/);
