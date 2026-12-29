@@ -18,6 +18,10 @@ function makeMemoryEnv() {
     MEMORY: {
       prepare(sql) {
         return {
+          first: async () => {
+            if (sql.includes("SELECT 1 AS connected")) return { connected: 1 };
+            return null;
+          },
           all: async () => ({ results: memories.slice() }),
           bind(...params) {
             return {
