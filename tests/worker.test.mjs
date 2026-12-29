@@ -138,3 +138,94 @@ test("rejeita requisições sem autenticação", async () => {
 
   assert.equal(response.status, 401);
 });
+
+test("executa ferramenta de cálculo e devolve o resultado ao modelo", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  let callCount = 0;
+  let receivedToolResult = null;
+  const env = makeEnv();
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      assert.equal(input.tool_choice, "auto");
+      assert.equal(input.tools[0].function.name, "calculate");
+      return {
+        choices: [{
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: "calc-call-1",
+              type: "function",
+              function: {
+                name: "calculate",
+                arguments: JSON.stringify({ expression: "(12 + 3) * 2" })
+              }
+            }]
+          }
+        }]
+      };
+    }
+    assert.equal(input.tool_choice, "none");
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    receivedToolResult = JSON.parse(toolMessage.content);
+    return { response: "O resultado é 30." };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(callCount, 2);
+    assert.deepEqual(receivedToolResult, { expression: "(12 + 3) * 2", result: 30 });
+    assert.equal(body.reply, "O resultado é 30.");
+    assert.deepEqual(body.toolsUsed, [{ name: "calculate", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("bloqueia código arbitrário dentro dos argumentos da ferramenta", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  let toolOutput = null;
+  let callCount = 0;
+  const env = makeEnv();
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      return {
+        choices: [{
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [{
+              id: "calc-call-unsafe",
+              type: "function",
+              function: {
+                name: "calculate",
+                arguments: JSON.stringify({ expression: "1 + process.exit()" })
+              }
+            }]
+          }
+        }]
+      };
+    }
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    toolOutput = JSON.parse(toolMessage.content);
+    return { response: "Não foi possível calcular essa expressão." };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.ok(toolOutput.error);
+    assert.deepEqual(body.toolsUsed, [{ name: "calculate", success: false }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
