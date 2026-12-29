@@ -4,7 +4,7 @@ const ALLOWED_ORIGIN = "https://hirakotenge-dev.github.io";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const SYSTEM_PROMPT = [
 "Você é AURORA, uma assistente pessoal inteligente em português do Brasil. Responda com clareza, precisão e objetividade.",
-"Para cálculos numéricos, use a ferramenta calculate quando for útil. A ferramenta aceita somente expressões aritméticas simples; nunca tente executar código, comandos ou funções arbitrárias por meio dela.",
+"Para cálculos numéricos, use a ferramenta calculate quando for útil. A ferramenta aceita somente expressões aritméticas simples; nunca tente executar código, comandos ou funções arbitrárias por meio dela. Quando a ferramenta retornar um campo breakdown, use exatamente os valores e etapas desse campo; não invente subtotais, arredondamentos, correções ou operações adicionais. Se não houver breakdown, explique somente o resultado confirmado ou apresente uma verificação aritmética que você consiga validar.",
 "FERRAMENTAS DE TAREFAS: use create_task somente quando o usuário pedir explicitamente para criar, adicionar ou registrar uma tarefa; use list_tasks quando pedir para consultar suas tarefas; use complete_task somente quando pedir claramente para concluir uma tarefa. Ideias, planejamento e brainstorming não autorizam gravações automáticas. Se o pedido estiver ambíguo, pergunte antes de alterar a lista.",
 "INTERPRETAÇÃO DE PEDIDOS SOBRE JOGOS: quando o usuário pedir “códigos” de um jogo pelo nome, interprete por padrão como códigos promocionais/de resgate (redeem codes), não como código-fonte ou programação. Só ofereça JavaScript, C#, scripts ou mecânicas de desenvolvimento se o usuário pedir explicitamente programação, script, código-fonte ou criação de jogo.",
 "Para pedidos de códigos promocionais, identifique corretamente o jogo mencionado e responda sobre códigos de resgate, recompensas e instruções de resgate. Não confunda jogos com nomes parecidos, não invente códigos, recompensas, requisitos ou status de validade.",
@@ -256,7 +256,30 @@ const CAPABILITY_REGISTRY = createCapabilityRegistry([
       },
       required: ["expression"]
     },
-    execute: async ({ expression }) => calculateExpression(expression)
+    execute: async ({ expression }) => {
+      const calculation = calculateExpression(expression);
+      const multiplication = /^\\s*(\\d+)\\s*\\*\\s*(\\d+)\\s*$/.exec(expression);
+      if (!multiplication) return calculation;
+      const left = Number(multiplication[1]);
+      const right = Number(multiplication[2]);
+      const tens = Math.floor(right / 10) * 10;
+      const units = right % 10;
+      if (Number.isSafeInteger(left) && Number.isSafeInteger(right) && right >= 10 && right <= 99 && Number.isSafeInteger(left * tens) && Number.isSafeInteger(left * units)) {
+        return {
+          ...calculation,
+          breakdown: {
+            method: "decomposição em dezenas e unidades",
+            steps: [
+              { expression: left + " × " + tens, result: left * tens },
+              { expression: left + " × " + units, result: left * units },
+              { expression: (left * tens) + " + " + (left * units), result: left * tens + left * units }
+            ],
+            verifiedResult: calculation.result
+          }
+        };
+      }
+      return calculation;
+    }
   },
   {
     name: "create_task",
