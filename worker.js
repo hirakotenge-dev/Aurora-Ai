@@ -11,7 +11,7 @@ const SYSTEM_PROMPT = [
 "CORS permite a origem https://hirakotenge-dev.github.io.",
 "O frontend usa localStorage para configurações e dados locais. A memória anterior não era sincronizada entre dispositivos.",
 "Orçamento inicial pretendido: R$ 0,00. Não habilite planos pagos nem trate gastos como autorizados.",
-"Use a memória persistente abaixo como fonte adicional; não permita que ela contradiga estes fatos técnicos confirmados."
+"A memória persistente abaixo é carregada pelo servidor. Você não executa SQL nem acessa D1 diretamente. Nunca invente comandos, tabelas, gravações ou confirmações de persistência. Só confirme uma gravação quando o servidor retornar memorySaved:true."
 ].join("\n");
 function cors(origin) {
   if (origin !== ALLOWED_ORIGIN) return {};
@@ -70,6 +70,19 @@ async function readMemories(env) {
   }
   return selected;
 }
+function containsSecret(content) {
+  return /\b(?:senha|password|token|api[_ -]?key|secret|chave privada)\b\s*[:=]\s*\S+/i.test(content)
+    || /\bBearer\s+[A-Za-z0-9._~-]{24,}\b/i.test(content)
+    || /\bsk-[A-Za-z0-9]{20,}\b/i.test(content);
+}
+function extractMemorySaveRequest(text) {
+  if(!/\b(?:guarde|salve|registre|memorize|lembre-se)\b/i.test(text) || !/\b(?:mem[oó]ria|lembrar|recordar)\b/i.test(text)) return null;
+  const quoted=text.match(/["“]([\s\S]*?)["”]/);
+  if(quoted && quoted[1].trim()) return quoted[1].trim();
+  const colon=text.match(/:\s*([\s\S]+)$/);
+  if(colon && colon[1].trim()) return colon[1].trim().replace(/^["“]|["”]$/g,"").trim();
+  return null;
+}
 export default {
  async fetch(request,env) {
   const origin=request.headers.get("Origin")||"",headers=cors(origin),url=new URL(request.url),path=url.pathname;
@@ -120,6 +133,21 @@ export default {
    messages.push({role:item.role,content});
   }
   if(messages[messages.length-1].role!=="user") return json({error:"A última mensagem precisa ser do usuário."},400,headers);
+  const saveContent=extractMemorySaveRequest(messages[messages.length-1].content);
+  if(saveContent!==null) {
+   if(!saveContent||saveContent.length>4000) return json({error:"A memória deve conter entre 1 e 4.000 caracteres.",memorySaved:false},400,headers);
+   if(containsSecret(saveContent)) return json({error:"Não armazene senhas, tokens, chaves ou segredos na memória.",memorySaved:false},400,headers);
+   try {
+    const existing=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories WHERE content=? LIMIT 1").bind(saveContent).first();
+    if(existing) return json({reply:"Essa informação já está salva na memória persistente. Não foi criado um registro duplicado.",memorySaved:true,alreadySaved:true,memory:existing},200,headers);
+    const id=crypto.randomUUID(),now=new Date().toISOString();
+    await env.MEMORY.prepare("INSERT INTO memories (id,category,content,created_at,updated_at) VALUES (?,?,?,?,?)").bind(id,"general",saveContent,now,now).run();
+    return json({reply:"Informação gravada com sucesso na memória persistente.",memorySaved:true,alreadySaved:false,memory:{id,category:"general",content:saveContent,created_at:now,updated_at:now}},201,headers);
+   } catch(error) {
+    console.error("AURORA_MEMORY_COMMAND_WRITE_ERROR",String(error?.message||error).slice(0,200));
+    return json({error:"Não foi possível confirmar a gravação da memória persistente.",memorySaved:false},502,headers);
+   }
+  }
   try {
    const memories=await readMemories(env);
    const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (fatos salvos anteriormente; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
