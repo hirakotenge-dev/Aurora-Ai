@@ -194,6 +194,8 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   assert.ok(html.includes("function closeDashboard("));
   assert.match(html, /SpeechRecognition/);
   assert.match(html, /Web automática/);
+  assert.match(html, /function describeConnectionError\\(/);
+  assert.match(html, /não comprova falha da pesquisa web/);
   assert.match(html, /decide automaticamente quando consultar a internet/);
   assert.doesNotMatch(html, /webSearchEnabled/);
   assert.match(html, /healthData\.model/);
