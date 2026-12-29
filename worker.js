@@ -475,7 +475,7 @@ export default {
     }
     toolCallCount+=allowedCalls.length;
    }
-   if(toolCallCount>0) {
+   if(extractToolCalls(result).length) {
     result=await env.AI.run(MODEL,{
      messages:modelMessages,
      tools:CAPABILITY_REGISTRY.definitions().filter(({function: tool})=>tool.name==="calculate"),
