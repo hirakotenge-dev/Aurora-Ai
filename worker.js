@@ -178,23 +178,117 @@ function extractToolCalls(result) {
   const calls = root?.choices?.[0]?.message?.tool_calls;
   return Array.isArray(calls) ? calls : [];
 }
-function executeToolCall(call, index) {
+async function executeToolCall(call, index, env) {
   const callId = typeof call?.id === "string" && call.id ? call.id : "aurora-call-" + index;
   const fn = call?.function || {};
   let output;
   try {
-    if (fn.name !== "calculate") throw new Error("Ferramenta não autorizada.");
     const args = typeof fn.arguments === "string" ? JSON.parse(fn.arguments) : fn.arguments;
-    output = calculateExpression(args?.expression);
+    if (fn.name === "calculate") output = calculateExpression(args?.expression);
+    else if (fn.name === "create_task") output = await createTask(env, args);
+    else if (fn.name === "list_tasks") output = { tasks: await readTasks(env, ["all","pending","completed"].includes(args?.status) ? args.status : "all") };
+    else if (fn.name === "complete_task") output = await completeTaskByTitle(env, args?.title);
+    else throw new Error("Ferramenta não autorizada.");
   } catch (error) {
     output = { error: String(error?.message || "Não foi possível executar a ferramenta.").slice(0, 180) };
   }
   return {
     message: { role: "tool", tool_call_id: callId, content: JSON.stringify(output) },
     name: typeof fn.name === "string" ? fn.name : "unknown",
-    success: !output.error
+    success: !output.error,
+    output
   };
 }
+
+const TASK_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "create_task",
+      description: "Cria uma tarefa na lista persistente do usuário. Use somente quando o usuário pedir claramente para criar, adicionar ou registrar uma tarefa.",
+      parameters: { type: "object", properties: {
+        title: { type: "string", description: "Título curto, até 240 caracteres." },
+        description: { type: "string", description: "Detalhes opcionais, até 2.000 caracteres." },
+        priority: { type: "string", enum: ["low", "normal", "high"] },
+        due_date: { type: "string", description: "Data limite opcional no formato AAAA-MM-DD." }
+      }, required: ["title"] }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_tasks",
+      description: "Consulta tarefas persistentes do usuário quando ele perguntar quais tarefas possui ou pedir sua lista.",
+      parameters: { type: "object", properties: { status: { type: "string", enum: ["all", "pending", "completed"] } } }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "complete_task",
+      description: "Marca uma tarefa existente como concluída. Use somente quando o usuário pedir claramente para concluir ou marcar como feita. Informe o título exato.",
+      parameters: { type: "object", properties: { title: { type: "string", description: "Título exato da tarefa." } }, required: ["title"] }
+    }
+  }
+];
+function validTaskDate(value) {
+  if (value === null || value === undefined || value === "") return true;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+async function readTasks(env, status = "all") {
+  const sql = status === "pending" || status === "completed"
+    ? "SELECT id,title,description,status,priority,due_date,created_at,updated_at FROM tasks WHERE status=? ORDER BY (due_date IS NULL), due_date ASC, updated_at DESC LIMIT 100"
+    : "SELECT id,title,description,status,priority,due_date,created_at,updated_at FROM tasks ORDER BY (due_date IS NULL), due_date ASC, updated_at DESC LIMIT 100";
+  const query = env.MEMORY.prepare(sql);
+  const result = status === "pending" || status === "completed" ? await query.bind(status).all() : await query.all();
+  return result.results || [];
+}
+async function createTask(env, input) {
+  const title = typeof input?.title === "string" ? input.title.trim() : "";
+  const description = typeof input?.description === "string" ? input.description.trim() : "";
+  const priority = ["low", "normal", "high"].includes(input?.priority) ? input.priority : "normal";
+  const dueDate = input?.due_date || null;
+  if (!title || title.length > 240) throw new Error("O título da tarefa deve ter entre 1 e 240 caracteres.");
+  if (description.length > 2000) throw new Error("A descrição da tarefa excede 2.000 caracteres.");
+  if (!validTaskDate(dueDate)) throw new Error("A data limite deve usar AAAA-MM-DD e ser válida.");
+  const id = crypto.randomUUID(), now = new Date().toISOString();
+  await env.MEMORY.prepare("INSERT INTO tasks (id,title,description,status,priority,due_date,created_at,updated_at) VALUES (?,?,?,'pending',?,?,?,?)")
+    .bind(id,title,description,priority,dueDate,now,now).run();
+  const task = await env.MEMORY.prepare("SELECT id,title,description,status,priority,due_date,created_at,updated_at FROM tasks WHERE id=?").bind(id).first();
+  return { task };
+}
+async function updateTask(env, id, input) {
+  const existing = await env.MEMORY.prepare("SELECT id,title,description,status,priority,due_date,created_at,updated_at FROM tasks WHERE id=?").bind(id).first();
+  if (!existing) throw new Error("Tarefa não encontrada.");
+  const title = input.title === undefined ? existing.title : String(input.title).trim();
+  const description = input.description === undefined ? existing.description : String(input.description).trim();
+  const status = input.status === undefined ? existing.status : input.status;
+  const priority = input.priority === undefined ? existing.priority : input.priority;
+  const dueDate = input.due_date === undefined ? existing.due_date : (input.due_date || null);
+  if (!title || title.length > 240) throw new Error("O título da tarefa deve ter entre 1 e 240 caracteres.");
+  if (description.length > 2000) throw new Error("A descrição da tarefa excede 2.000 caracteres.");
+  if (!["pending","completed"].includes(status)) throw new Error("Status de tarefa inválido.");
+  if (!["low","normal","high"].includes(priority)) throw new Error("Prioridade inválida.");
+  if (!validTaskDate(dueDate)) throw new Error("A data limite deve ser válida e usar AAAA-MM-DD.");
+  const now = new Date().toISOString();
+  await env.MEMORY.prepare("UPDATE tasks SET title=?,description=?,status=?,priority=?,due_date=?,updated_at=? WHERE id=?")
+    .bind(title,description,status,priority,dueDate,now,id).run();
+  const task = await env.MEMORY.prepare("SELECT id,title,description,status,priority,due_date,created_at,updated_at FROM tasks WHERE id=?").bind(id).first();
+  return { task };
+}
+async function completeTaskByTitle(env, title) {
+  const clean = typeof title === "string" ? title.trim() : "";
+  if (!clean || clean.length > 240) throw new Error("Informe o título da tarefa.");
+  const result = await env.MEMORY.prepare("SELECT id,title,status FROM tasks WHERE lower(title)=lower(?) LIMIT 2").bind(clean).all();
+  const matches = result.results || [];
+  if (!matches.length) throw new Error("Não encontrei uma tarefa com esse título.");
+  if (matches.length > 1) throw new Error("Existem tarefas com esse mesmo título. Especifique melhor para evitar concluir a tarefa errada.");
+  if (matches[0].status === "completed") return { task: matches[0], alreadyCompleted: true };
+  return await updateTask(env, matches[0].id, { status: "completed" });
+}
+
 async function readMemories(env) {
   const result=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories ORDER BY updated_at DESC LIMIT 50").all();
   const selected=[]; let total=0;
@@ -230,6 +324,32 @@ export default {
   }
   if(!env.AURORA_ACCESS_KEY||!env.AI||!env.MEMORY) return json({error:"Backend incompleto: configure AI, MEMORY e AURORA_ACCESS_KEY."},503,headers);
   if(!(await authorized(request,env))) return json({error:"Acesso não autorizado."},401,headers);
+  if(path==="/tasks"&&request.method==="GET") {
+   const status=url.searchParams.get("status")||"all";
+   if(!["all","pending","completed"].includes(status)) return json({error:"Filtro de status inválido."},400,headers);
+   try { return json({tasks:await readTasks(env,status)},200,headers); }
+   catch(error) { console.error("AURORA_TASKS_READ_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível carregar as tarefas."},502,headers); }
+  }
+  if(path==="/tasks"&&request.method==="POST") {
+   let body; try { body=await request.json(); } catch { return json({error:"Corpo JSON inválido."},400,headers); }
+   try { return json(await createTask(env,body),201,headers); }
+   catch(error) { return json({error:String(error?.message||"Não foi possível criar a tarefa.").slice(0,240)},400,headers); }
+  }
+  if(path.startsWith("/tasks/")&&request.method==="PATCH") {
+   const id=path.slice(7);
+   if(!/^[a-f0-9-]{36}$/i.test(id)) return json({error:"Identificador de tarefa inválido."},400,headers);
+   let body; try { body=await request.json(); } catch { return json({error:"Corpo JSON inválido."},400,headers); }
+   try { return json({ok:true,...await updateTask(env,id,body)},200,headers); }
+   catch(error) { const message=String(error?.message||"Não foi possível atualizar a tarefa.").slice(0,240); return json({error:message},message==="Tarefa não encontrada."?404:400,headers); }
+  }
+  if(path.startsWith("/tasks/")&&request.method==="DELETE") {
+   const id=path.slice(7);
+   if(!/^[a-f0-9-]{36}$/i.test(id)) return json({error:"Identificador de tarefa inválido."},400,headers);
+   try {
+    const result=await env.MEMORY.prepare("DELETE FROM tasks WHERE id=?").bind(id).run();
+    return json({ok:true,deleted:result.meta?.changes||0},200,headers);
+   } catch(error) { console.error("AURORA_TASK_DELETE_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível excluir a tarefa."},502,headers); }
+  }
   if(path==="/memory"&&request.method==="GET") {
    try { return json({memories:await readMemories(env)},200,headers); }
    catch(error) { console.error("AURORA_MEMORY_READ_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível carregar a memória persistente."},502,headers); }
@@ -318,7 +438,7 @@ export default {
    const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (ordenada da atualização mais recente para a mais antiga; datas em UTC; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"; atualizado em "+m.updated_at+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
    const modelMessages=[{role:"system",content:SYSTEM_PROMPT+memoryContext+webContext+webFallbackContext},...messages];
    const modelOptions={max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}};
-   let result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL],tool_choice:"auto",...modelOptions});
+   let result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL,...TASK_TOOLS],tool_choice:"auto",...modelOptions});
    const requestedCalls=extractToolCalls(result);
    const toolsUsed=[];
    if(requestedCalls.length) {
@@ -326,11 +446,11 @@ export default {
     const root=result?.result&&typeof result.result==="object"?result.result:result;
     const assistantCallMessage=root?.choices?.[0]?.message||{};
     modelMessages.push({role:"assistant",content:typeof assistantCallMessage.content==="string"?assistantCallMessage.content:"",tool_calls:allowedCalls});
-    allowedCalls.forEach((call,index)=>{
-     const executed=executeToolCall(call,index);
+    for (const [index,call] of allowedCalls.entries()) {
+     const executed=await executeToolCall(call,index,env);
      modelMessages.push(executed.message);
      toolsUsed.push({name:executed.name,success:executed.success});
-    });
+    }
     result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL],tool_choice:"none",...modelOptions});
    }
    const reply=extractText(result);
