@@ -163,9 +163,18 @@ test("memória: comando conversacional salva uma vez e reconhece duplicata", asy
 
 test("interface: scripts JavaScript embutidos têm sintaxe válida", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
-    .map(match => match[1])
-    .filter(source => source.trim());
+  const scripts = [];
+  let cursor = 0;
+  while (true) {
+    const open = html.indexOf("<script", cursor);
+    if (open < 0) break;
+    const contentStart = html.indexOf(">", open) + 1;
+    const close = html.indexOf("</script>", contentStart);
+    if (contentStart > 0 && close >= 0) {
+      scripts.push(html.slice(contentStart, close));
+      cursor = close + 9;
+    } else break;
+  }
   assert.ok(scripts.length > 0, "A interface deve conter ao menos um script embutido.");
   for (const source of scripts) new vm.Script(source);
 });
