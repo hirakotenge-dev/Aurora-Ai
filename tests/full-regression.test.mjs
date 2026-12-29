@@ -282,6 +282,29 @@ test("ferramenta de escrita: intenção ambígua bloqueia execução e impede fa
 });
 
 
+test("pesquisa web: respeita pedidos explícitos para não pesquisar", async () => {
+  const env = makeMemoryEnv();
+  const originalFetch = globalThis.fetch;
+  let searchCalls = 0;
+  globalThis.fetch = async () => {
+    searchCalls++;
+    throw new Error("A pesquisa foi acionada indevidamente");
+  };
+  env.AI.run = async () => ({ response: "Resposta com conhecimento disponível." });
+  try {
+    const response = await worker.fetch(request("/chat", {
+      method: "POST",
+      body: { messages: [{ role: "user", content: "Não pesquise na internet; responda apenas com conhecimento geral." }] }
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(searchCalls, 0);
+    assert.equal(body.webSearch.attempted, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("pesquisa web: detecta consultas locais e preços sem exigir botão manual", async () => {
   const cases = [
     { content: "Quais restaurantes existem em Manaus?", reason: "consulta_local" },
