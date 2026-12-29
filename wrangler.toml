@@ -7,5 +7,5 @@ binding = "AI"
 
 [[d1_databases]]
 binding = "MEMORY"
-database_name = "aurora-memory"
-database_id = "69a321e7-70ec-46ea-8489-52a9affa396f"
+database_name = "aurora-memory-enam"
+database_id = "493e2b06-6950-47d1-985b-85c9e9bcb73c"
