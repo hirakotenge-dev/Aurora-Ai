@@ -55,7 +55,7 @@ Este plano separa testes automatizados, testes manuais no Android e verificaçõ
 - [ ] Memória continua disponível após nova conversa e recarga.
 
 ## G. Pesquisa web
-- [ ] Pesquisa é acionada automaticamente pelo backend quando a solicitação depende de informação externa/atual ou quando o usuário pede pesquisa; perguntas estáveis não acionam Tavily.
+- [ ] Pesquisa é acionada automaticamente pelo backend quando a solicitação depende de informação externa/atual, preços, consultas locais ou quando o usuário pede pesquisa; perguntas estáveis não acionam Tavily.
 - [ ] Resultados com URL válida entram no contexto e são exibidos como fontes.
 - [ ] Nenhum resultado utilizável é tratado como ausência de fontes.
 - [ ] 429, 401/403, timeout e erro de rede acionam fallback honesto.
