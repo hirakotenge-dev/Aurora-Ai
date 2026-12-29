@@ -30,7 +30,7 @@ function makeEnv() {
   };
 }
 
-function makeRequest({ webSearch = false, origin = ORIGIN, authorized = true } = {}) {
+function makeRequest({ webSearch = false, origin = ORIGIN, authorized = true, content = "Consegue códigos de Attack on Titan Revolution?" } = {}) {
   return new Request("https://aurora-test.workers.dev/chat", {
     method: "POST",
     headers: {
@@ -40,7 +40,7 @@ function makeRequest({ webSearch = false, origin = ORIGIN, authorized = true } =
     },
     body: JSON.stringify({
       webSearch,
-      messages: [{ role: "user", content: "Consegue códigos de Attack on Titan Revolution?" }]
+      messages: [{ role: "user", content }]
     })
   });
 }
@@ -80,7 +80,7 @@ test("não chama Tavily quando a pesquisa não foi solicitada", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para revisar a arquitetura da AURORA." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -172,7 +172,7 @@ test("executa ferramenta de cálculo e devolve o resultado ao modelo", async () 
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para preparar relatório técnico." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -206,7 +206,7 @@ test("fornece decomposição matemática verificável para multiplicação de do
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste todas as minhas tarefas." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(callCount, 2);
@@ -249,7 +249,7 @@ test("preserva a precisão de multiplicações inteiras grandes", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Estudar Workers AI." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(toolResult.result, 12345678901230);
@@ -292,7 +292,7 @@ test("bloqueia código arbitrário dentro dos argumentos da ferramenta", async (
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste as tarefas pendentes." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -388,7 +388,7 @@ test("cria uma tarefa persistente pela ferramenta do agente", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Preparar relatório." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(env.tasks.length, 1);
@@ -432,7 +432,7 @@ test("executa ferramentas em turnos sucessivos e usa o resultado anterior", asyn
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Explique a diferença entre massa e peso." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(callCount, 3);
