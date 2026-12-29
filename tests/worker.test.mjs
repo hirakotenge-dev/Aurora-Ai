@@ -477,6 +477,43 @@ test("limita a execução a quatro chamadas de ferramenta por mensagem", async (
 });
 
 
+test("ferramenta de escrita: nega mutações quando o usuário expressa proibição", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const cases = [
+    { name: "create_task", content: "Não crie uma tarefa para isso.", args: { title: "Não autorizada" } },
+    { name: "complete_task", content: "Não conclua a tarefa Estudar Workers AI.", args: { title: "Estudar Workers AI" } }
+  ];
+  for (const item of cases) {
+    const env = makeTaskEnv();
+    if (item.name === "complete_task") env.tasks.push({
+      id: "task-negative", title: "Estudar Workers AI", description: "",
+      status: "pending", priority: "normal", due_date: null,
+      created_at: "2026-12-28T00:00:00.000Z", updated_at: "2026-12-28T00:00:00.000Z"
+    });
+    let calls = 0;
+    env.AI.run = async () => {
+      calls++;
+      if (calls === 1) return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "negative-mutation", type: "function",
+        function: { name: item.name, arguments: JSON.stringify(item.args) }
+      }] } }] };
+      return { response: "Ação não executada." };
+    };
+    const response = await worker.fetch(makeRequest({
+      webSearch: false,
+      content: item.content
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.toolsUsed[0].success, false);
+    assert.match(body.reply, /Não concluí a alteração solicitada/);
+    if (item.name === "create_task") assert.equal(env.tasks.length, 0);
+    else assert.equal(env.tasks[0].status, "pending");
+  }
+  globalThis.fetch = originalFetch;
+});
+
 test("ferramenta de escrita: chamadas idênticas de criação são deduplicadas no mesmo turno", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
