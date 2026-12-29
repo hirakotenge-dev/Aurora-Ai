@@ -293,7 +293,12 @@ test("pesquisa web: não aciona Tavily para pergunta estável de cálculo/IMC", 
   const env = makeMemoryEnv();
   const originalFetch = globalThis.fetch;
   let searchCalls = 0;
+  let optionsPrompt = "";
   globalThis.fetch = async () => { searchCalls++; throw new Error("A pesquisa não deveria ser chamada"); };
+  env.AI.run = async (_model, options) => {
+    optionsPrompt = options.messages[0].content;
+    return { response: "Faixa teórica para adultos: 58,6 a 78,9 kg." };
+  };
   try {
     const response = await worker.fetch(request("/chat", {
       method: "POST",
@@ -304,6 +309,7 @@ test("pesquisa web: não aciona Tavily para pergunta estável de cálculo/IMC", 
     assert.equal(searchCalls, 0);
     assert.equal(body.webSearch.attempted, false);
     assert.equal(body.webSearch.reason, "conhecimento_estavel_ou_calculo");
+    assert.match(optionsPrompt, /18,5/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
