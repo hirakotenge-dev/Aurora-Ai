@@ -160,7 +160,7 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const requiredIds = [
     "dashboardDrawer", "edgeHandle", "home", "memory", "projects", "tasks",
-    "automations", "settings", "chatForm", "messageInput", "webSearchBtn",
+    "automations", "settings", "chatForm", "messageInput", "webAutoStatus",
     "memoryForm", "projectForm", "taskForm", "apiEndpoint", "apiToken",
     "saveApiBtn", "testApiBtn", "exportBtn", "clearBtn"
   ];
@@ -189,7 +189,9 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   assert.ok(html.includes("function openDashboard("));
   assert.ok(html.includes("function closeDashboard("));
   assert.match(html, /SpeechRecognition/);
-  assert.match(html, /webSearchEnabled=!webSearchEnabled/);
+  assert.match(html, /Web automática/);
+  assert.match(html, /decide automaticamente quando consultar a internet/);
+  assert.doesNotMatch(html, /webSearchEnabled/);
   assert.match(html, /healthData\.model/);
   assert.ok(html.includes("/chat"));
   assert.ok(html.includes("/tasks"));
@@ -252,4 +254,99 @@ test("ferramenta de escrita: intenção ambígua bloqueia execução e impede fa
   assert.deepEqual(body.toolsUsed, [{ name: "create_task", success: false }]);
   assert.match(body.reply, /Não concluí a alteração solicitada/);
   assert.equal(env.memories.length, 0);
+});
+
+
+test("pesquisa web: detecta automaticamente pedidos atuais e códigos de jogos", async () => {
+  const env = makeMemoryEnv();
+  const originalFetch = globalThis.fetch;
+  let searchCalls = 0;
+  let modelSystemPrompt = "";
+  globalThis.fetch = async url => {
+    assert.equal(String(url), "https://api.tavily.com/search");
+    searchCalls++;
+    return new Response(JSON.stringify({ results: [{
+      title: "Fonte atual de teste", url: "https://example.com/current",
+      content: "Informação externa atual de teste.", score: 0.99
+    }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  env.AI.run = async (_model, options) => {
+    modelSystemPrompt = options.messages[0].content;
+    return { response: "Resposta baseada na fonte consultada." };
+  };
+  try {
+    const response = await worker.fetch(request("/chat", {
+      method: "POST",
+      body: { messages: [{ role: "user", content: "Quais são os códigos ativos do Attack on Titan Revolution?" }] }
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(searchCalls, 1);
+    assert.equal(body.webSearch.attempted, true);
+    assert.equal(body.webSearch.reason, "codigos_de_jogo");
+    assert.equal(body.sources.length, 1);
+    assert.match(modelSystemPrompt, /Fonte atual de teste/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("pesquisa web: não aciona Tavily para pergunta estável de cálculo/IMC", async () => {
+  const env = makeMemoryEnv();
+  const originalFetch = globalThis.fetch;
+  let searchCalls = 0;
+  globalThis.fetch = async () => { searchCalls++; throw new Error("A pesquisa não deveria ser chamada"); };
+  try {
+    const response = await worker.fetch(request("/chat", {
+      method: "POST",
+      body: { messages: [{ role: "user", content: "Tenho 1,78 m, qual é o intervalo de peso saudável pelo IMC?" }] }
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(searchCalls, 0);
+    assert.equal(body.webSearch.attempted, false);
+    assert.equal(body.webSearch.reason, "conhecimento_estavel_ou_calculo");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("pesquisa web: pedido explícito força pesquisa mesmo sem palavra temporal", async () => {
+  const env = makeMemoryEnv();
+  const originalFetch = globalThis.fetch;
+  let searchCalls = 0;
+  globalThis.fetch = async () => {
+    searchCalls++;
+    return new Response(JSON.stringify({ results: [{ title: "Fonte", url: "https://example.com/source", content: "Conteúdo" }] }), { status: 200 });
+  };
+  try {
+    const response = await worker.fetch(request("/chat", {
+      method: "POST",
+      body: { messages: [{ role: "user", content: "Explique a hipótese da panspermia e cite fontes." }] }
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(searchCalls, 1);
+    assert.equal(body.webSearch.reason, "pedido_explicito");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("pesquisa web: falha externa não impede resposta nem inventa fontes", async () => {
+  const env = makeMemoryEnv();
+  const originalFetch = globalThis.fetch;
+  let prompt = "";
+  globalThis.fetch = async () => new Response("limite", { status: 429 });
+  env.AI.run = async (_model, options) => {
+    prompt = options.messages[0].content;
+    return { response: "Posso explicar o contexto geral, mas não confirmar os dados atuais." };
+  };
+  try {
+    const response = await worker.fetch(request("/chat", {
+      method: "POST",
+      body: { messages: [{ role: "user", content: "Quais são as notícias mais recentes sobre a missão Artemis?" }] }
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.sources.length, 0);
+    assert.equal(body.webSearch.attempted, true);
+    assert.equal(body.webSearch.available, false);
+    assert.match(prompt, /não foi possível verificar/);
+    assert.match(body.webSearch.error, /limite gratuito/);
+  } finally { globalThis.fetch = originalFetch; }
 });
