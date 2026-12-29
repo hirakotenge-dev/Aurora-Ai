@@ -229,3 +229,150 @@ test("bloqueia código arbitrário dentro dos argumentos da ferramenta", async (
     globalThis.fetch = originalFetch;
   }
 });
+
+function makeTaskEnv() {
+  const env = makeEnv();
+  const tasks = [];
+  env.tasks = tasks;
+  env.MEMORY.prepare = (sql) => ({
+    all: async () => ({ results: [] }),
+    bind: (...params) => ({
+      all: async () => {
+        if (sql.includes("lower(title)=lower(?)")) {
+          return { results: tasks.filter(task => task.title.toLowerCase() === String(params[0]).toLowerCase()).slice(0, 2) };
+        }
+        if (sql.includes("WHERE status=?")) {
+          return { results: tasks.filter(task => task.status === params[0]) };
+        }
+        return { results: tasks.slice() };
+      },
+      first: async () => {
+        if (sql.includes("WHERE id=?")) return tasks.find(task => task.id === params[0]) || null;
+        return null;
+      },
+      run: async () => {
+        if (sql.startsWith("INSERT INTO tasks")) {
+          const [id, title, description, priority, due_date, created_at, updated_at] = params;
+          tasks.push({ id, title, description, status: "pending", priority, due_date, created_at, updated_at });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("UPDATE tasks")) {
+          const [title, description, status, priority, due_date, updated_at, id] = params;
+          const task = tasks.find(item => item.id === id);
+          if (!task) return { meta: { changes: 0 } };
+          Object.assign(task, { title, description, status, priority, due_date, updated_at });
+          return { meta: { changes: 1 } };
+        }
+        if (sql.startsWith("DELETE FROM tasks")) {
+          const index = tasks.findIndex(item => item.id === params[0]);
+          if (index < 0) return { meta: { changes: 0 } };
+          tasks.splice(index, 1);
+          return { meta: { changes: 1 } };
+        }
+        return { meta: { changes: 0 } };
+      }
+    })
+  });
+  return env;
+}
+
+function makeApiRequest(path, { method = "GET", body = undefined } = {}) {
+  return new Request("https://aurora-test.workers.dev" + path, {
+    method,
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + ACCESS_KEY,
+      "Content-Type": "application/json"
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+}
+
+test("cria uma tarefa persistente pela ferramenta do agente", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  let callCount = 0;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      const toolNames = input.tools.map(tool => tool.function.name);
+      assert.ok(toolNames.includes("create_task"));
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "task-create-1",
+        type: "function",
+        function: { name: "create_task", arguments: JSON.stringify({
+          title: "Revisar arquitetura da AURORA",
+          description: "Validar a camada de ferramentas.",
+          priority: "high"
+        }) }
+      }] } }] };
+    }
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    const result = JSON.parse(toolMessage.content);
+    assert.equal(result.task.title, "Revisar arquitetura da AURORA");
+    return { response: "Tarefa registrada." };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(env.tasks.length, 1);
+    assert.equal(env.tasks[0].priority, "high");
+    assert.equal(body.reply, "Tarefa registrada.");
+    assert.deepEqual(body.toolsUsed, [{ name: "create_task", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("lista e conclui tarefas sem atingir registros com títulos ambíguos", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  env.tasks.push({
+    id: "task-1", title: "Estudar Workers AI", description: "",
+    status: "pending", priority: "normal", due_date: null,
+    created_at: "2026-12-28T00:00:00.000Z", updated_at: "2026-12-28T00:00:00.000Z"
+  });
+  let callCount = 0;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "task-complete-1", type: "function",
+        function: { name: "complete_task", arguments: JSON.stringify({ title: "Estudar Workers AI" }) }
+      }] } }] };
+    }
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    assert.equal(JSON.parse(toolMessage.content).task.status, "completed");
+    return { response: "Tarefa concluída." };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(env.tasks[0].status, "completed");
+    assert.deepEqual(body.toolsUsed, [{ name: "complete_task", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("expõe tarefas persistentes por API autenticada", async () => {
+  const env = makeTaskEnv();
+  const created = await worker.fetch(makeApiRequest("/tasks", {
+    method: "POST",
+    body: { title: "Testar API de tarefas", priority: "normal" }
+  }), env);
+  const createdBody = await created.json();
+  assert.equal(created.status, 201);
+  assert.equal(createdBody.task.title, "Testar API de tarefas");
+
+  const listed = await worker.fetch(makeApiRequest("/tasks"), env);
+  const listedBody = await listed.json();
+  assert.equal(listed.status, 200);
+  assert.equal(listedBody.tasks.length, 1);
+});
