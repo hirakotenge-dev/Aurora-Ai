@@ -187,8 +187,8 @@ function extractToolCalls(result) {
 }
 function hasExplicitTaskMutationIntent(name, userText) {
   const text = String(userText || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (name === "create_task") return /\b(crie|criar|adicionar|adicione|registre|registrar|inclua|incluir)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
-  if (name === "complete_task") return /\b(conclua|concluir|finalize|finalizar|marque|marcar|complete|completar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
+  if (name === "create_task") return /\b(crie|criar|adicione|adicionar|registre|registrar|inclua|incluir|coloque|colocar|anote|anotar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
+  if (name === "complete_task") return /\b(conclua|concluir|finalize|finalizar|marque|marcar|complete|completar|termine|terminar|encerre|encerrar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
   return true;
 }
 async function executeToolCall(call, index, env, userText, idempotencyCache) {
