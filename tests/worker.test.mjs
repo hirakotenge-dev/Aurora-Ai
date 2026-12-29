@@ -5,9 +5,8 @@ import { webcrypto } from "node:crypto";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
-const source = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const { default: worker } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+  new URL("../worker.js", import.meta.url).href
 );
 
 const ORIGIN = "https://hirakotenge-dev.github.io";
