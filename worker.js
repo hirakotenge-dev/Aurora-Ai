@@ -113,6 +113,7 @@ function calculateExpression(expression) {
   if (typeof expression !== "string" || !expression.trim() || expression.length > 200) {
     throw new Error("Expressão inválida ou muito longa.");
   }
+  expression = expression.trim();
   const tokens = [];
   const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|(\*\*|[()+\-*/%]))\s*/y;
   let position = 0;
