@@ -91,6 +91,108 @@ async function searchWeb(query,env) {
   if(!sources.length) throw new Error("A Tavily não encontrou fontes utilizáveis para essa consulta.");
   return sources;
 }
+const CALCULATOR_TOOL = {
+  type: "function",
+  function: {
+    name: "calculate",
+    description: "Calcula expressões aritméticas simples com precisão. Use quando o usuário pedir cálculos numéricos.",
+    parameters: {
+      type: "object",
+      properties: {
+        expression: {
+          type: "string",
+          description: "Expressão matemática usando números, parênteses e operadores +, -, *, /, %, **."
+        }
+      },
+      required: ["expression"]
+    }
+  }
+};
+function calculateExpression(expression) {
+  if (typeof expression !== "string" || !expression.trim() || expression.length > 200) {
+    throw new Error("Expressão inválida ou muito longa.");
+  }
+  const tokens = [];
+  const pattern = /\s*(?:(\d+(?:\.\d*)?|\.\d+)|(\*\*|[()+\-*/%]))\s*/y;
+  let position = 0;
+  while (position < expression.length) {
+    pattern.lastIndex = position;
+    const match = pattern.exec(expression);
+    if (!match) throw new Error("A expressão contém caracteres ou operadores não permitidos.");
+    tokens.push(match[1] !== undefined ? Number(match[1]) : match[2]);
+    position = pattern.lastIndex;
+    if (tokens.length > 100) throw new Error("Expressão excede o limite de operações.");
+  }
+  let index = 0;
+  function primary() {
+    const token = tokens[index++];
+    if (typeof token === "number" && Number.isFinite(token)) return token;
+    if (token === "(") {
+      const value = addSub();
+      if (tokens[index++] !== ")") throw new Error("Parênteses não correspondentes.");
+      return value;
+    }
+    throw new Error("Esperado um número ou parêntese.");
+  }
+  function power() {
+    const base = primary();
+    if (tokens[index] === "**") {
+      index++;
+      return base ** unary();
+    }
+    return base;
+  }
+  function unary() {
+    if (tokens[index] === "+") { index++; return unary(); }
+    if (tokens[index] === "-") { index++; return -unary(); }
+    return power();
+  }
+  function multiplyDivide() {
+    let value = unary();
+    while (["*", "/", "%"].includes(tokens[index])) {
+      const operator = tokens[index++];
+      const right = unary();
+      if ((operator === "/" || operator === "%") && right === 0) throw new Error("Divisão por zero não é permitida.");
+      value = operator === "*" ? value * right : operator === "/" ? value / right : value % right;
+    }
+    return value;
+  }
+  function addSub() {
+    let value = multiplyDivide();
+    while (tokens[index] === "+" || tokens[index] === "-") {
+      const operator = tokens[index++];
+      const right = multiplyDivide();
+      value = operator === "+" ? value + right : value - right;
+    }
+    return value;
+  }
+  const value = addSub();
+  if (index !== tokens.length) throw new Error("A expressão possui uma sequência inválida.");
+  if (!Number.isFinite(value) || Math.abs(value) > 1e15) throw new Error("O resultado está fora do intervalo permitido.");
+  return { expression, result: Number(value.toPrecision(12)) };
+}
+function extractToolCalls(result) {
+  const root = result?.result && typeof result.result === "object" ? result.result : result;
+  const calls = root?.choices?.[0]?.message?.tool_calls;
+  return Array.isArray(calls) ? calls : [];
+}
+function executeToolCall(call, index) {
+  const callId = typeof call?.id === "string" && call.id ? call.id : "aurora-call-" + index;
+  const fn = call?.function || {};
+  let output;
+  try {
+    if (fn.name !== "calculate") throw new Error("Ferramenta não autorizada.");
+    const args = typeof fn.arguments === "string" ? JSON.parse(fn.arguments) : fn.arguments;
+    output = calculateExpression(args?.expression);
+  } catch (error) {
+    output = { error: String(error?.message || "Não foi possível executar a ferramenta.").slice(0, 180) };
+  }
+  return {
+    message: { role: "tool", tool_call_id: callId, content: JSON.stringify(output) },
+    name: typeof fn.name === "string" ? fn.name : "unknown",
+    success: !output.error
+  };
+}
 async function readMemories(env) {
   const result=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories ORDER BY updated_at DESC LIMIT 50").all();
   const selected=[]; let total=0;
@@ -212,14 +314,30 @@ export default {
    const webFallbackContext=webSearchRequested&&!sources.length?"\n\nAVISO DE PESQUISA: o usuário solicitou pesquisa na internet, mas o serviço externo está temporariamente indisponível ("+webSearchError+"). Continue respondendo com seu conhecimento disponível. Não diga que pesquisou, não invente fontes ou dados atuais e informe brevemente que a pesquisa não pôde ser concluída.":""; 
    const memories=await readMemories(env);
    const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (ordenada da atualização mais recente para a mais antiga; datas em UTC; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"; atualizado em "+m.updated_at+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
-   const result=await env.AI.run(MODEL,{messages:[{role:"system",content:SYSTEM_PROMPT+memoryContext+webContext+webFallbackContext},...messages],max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}});
+   const modelMessages=[{role:"system",content:SYSTEM_PROMPT+memoryContext+webContext+webFallbackContext},...messages];
+   const modelOptions={max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}};
+   let result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL],tool_choice:"auto",...modelOptions});
+   const requestedCalls=extractToolCalls(result);
+   const toolsUsed=[];
+   if(requestedCalls.length) {
+    const allowedCalls=requestedCalls.slice(0,3);
+    const root=result?.result&&typeof result.result==="object"?result.result:result;
+    const assistantCallMessage=root?.choices?.[0]?.message||{};
+    modelMessages.push({role:"assistant",content:typeof assistantCallMessage.content==="string"?assistantCallMessage.content:"",tool_calls:allowedCalls});
+    allowedCalls.forEach((call,index)=>{
+     const executed=executeToolCall(call,index);
+     modelMessages.push(executed.message);
+     toolsUsed.push({name:executed.name,success:executed.success});
+    });
+    result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL],tool_choice:"none",...modelOptions});
+   }
    const reply=extractText(result);
    if(!reply) {
     const diagnostic=responseDiagnostic(result);
     console.error("AURORA_AI_EMPTY_RESPONSE",JSON.stringify(diagnostic));
     return json({error:"O modelo não retornou texto utilizável.",diagnostic},502,headers);
    }
-   return json({reply,model:MODEL,memoryCount:memories.length,sources},200,headers);
+   return json({reply,model:MODEL,memoryCount:memories.length,sources,toolsUsed},200,headers);
   } catch(error) {
    const detail=String(error?.message||error).slice(0,300);
    console.error("AURORA_AI_INFERENCE_ERROR",detail);
