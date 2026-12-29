@@ -4,7 +4,7 @@ const ALLOWED_ORIGIN = "https://hirakotenge-dev.github.io";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const SYSTEM_PROMPT = [
 "Você é AURORA, uma assistente pessoal inteligente em português do Brasil. Responda com clareza, precisão e objetividade.",
-"Para cálculos numéricos, use a ferramenta calculate quando for útil. A ferramenta aceita somente expressões aritméticas simples; nunca tente executar código, comandos ou funções arbitrárias por meio dela.",
+"Para cálculos numéricos, use a ferramenta calculate quando for útil. A ferramenta aceita somente expressões aritméticas simples; nunca tente executar código, comandos ou funções arbitrárias por meio dela. Quando a ferramenta retornar um campo breakdown, use exatamente os valores e etapas desse campo; não invente subtotais, arredondamentos, correções ou operações adicionais. Se não houver breakdown, explique somente o resultado confirmado ou apresente uma verificação aritmética que você consiga validar.",
 "FERRAMENTAS DE TAREFAS: use create_task somente quando o usuário pedir explicitamente para criar, adicionar ou registrar uma tarefa; use list_tasks quando pedir para consultar suas tarefas; use complete_task somente quando pedir claramente para concluir uma tarefa. Ideias, planejamento e brainstorming não autorizam gravações automáticas. Se o pedido estiver ambíguo, pergunte antes de alterar a lista.",
 "INTERPRETAÇÃO DE PEDIDOS SOBRE JOGOS: quando o usuário pedir “códigos” de um jogo pelo nome, interprete por padrão como códigos promocionais/de resgate (redeem codes), não como código-fonte ou programação. Só ofereça JavaScript, C#, scripts ou mecânicas de desenvolvimento se o usuário pedir explicitamente programação, script, código-fonte ou criação de jogo.",
 "Para pedidos de códigos promocionais, identifique corretamente o jogo mencionado e responda sobre códigos de resgate, recompensas e instruções de resgate. Não confunda jogos com nomes parecidos, não invente códigos, recompensas, requisitos ou status de validade.",
@@ -159,7 +159,7 @@ function calculateExpression(expression) {
   const value = addSub();
   if (index !== tokens.length) throw new Error("A expressão possui uma sequência inválida.");
   if (!Number.isFinite(value) || Math.abs(value) > 1e15) throw new Error("O resultado está fora do intervalo permitido.");
-  return { expression, result: Number(value.toPrecision(12)) };
+  return { expression, result: Number.isSafeInteger(value) ? value : Number(value.toPrecision(12)) };
 }
 function extractToolCalls(result) {
   const root = result?.result && typeof result.result === "object" ? result.result : result;
@@ -256,7 +256,35 @@ const CAPABILITY_REGISTRY = createCapabilityRegistry([
       },
       required: ["expression"]
     },
-    execute: async ({ expression }) => calculateExpression(expression)
+    execute: async ({ expression }) => {
+      const calculation = calculateExpression(expression);
+      const multiplication = /^\s*(\d+)\s*\*\s*(\d+)\s*$/.exec(expression);
+      if (!multiplication) return calculation;
+      const left = Number(multiplication[1]);
+      const right = Number(multiplication[2]);
+      const tens = Math.floor(right / 10) * 10;
+      const units = right % 10;
+      const partialTens = left * tens;
+      const partialUnits = left * units;
+      const partialSum = partialTens + partialUnits;
+      if (Number.isSafeInteger(left) && Number.isSafeInteger(right) && right >= 10 && right <= 99 &&
+          Number.isSafeInteger(partialTens) && Number.isSafeInteger(partialUnits) &&
+          Number.isSafeInteger(partialSum) && partialSum === calculation.result) {
+        return {
+          ...calculation,
+          breakdown: {
+            method: "decomposição em dezenas e unidades",
+            steps: [
+              { expression: left + " × " + tens, result: partialTens },
+              { expression: left + " × " + units, result: partialUnits },
+              { expression: partialTens + " + " + partialUnits, result: partialSum }
+            ],
+            verifiedResult: partialSum
+          }
+        };
+      }
+      return calculation;
+    }
   },
   {
     name: "create_task",
@@ -452,6 +480,7 @@ export default {
    const MAX_TOOL_CALLS=4;
    const MAX_AGENT_TURNS=4;
    const toolsUsed=[];
+   let verifiedCalculation=null;
    let result;
    let toolCallCount=0;
    for(let turn=0;turn<MAX_AGENT_TURNS;turn++) {
@@ -472,6 +501,9 @@ export default {
      const executed=await executeToolCall(call,toolCallCount+index,env);
      modelMessages.push(executed.message);
      toolsUsed.push({name:executed.name,success:executed.success});
+     if (executed.name === "calculate") {
+      verifiedCalculation = executed.success && executed.output?.breakdown ? executed.output : null;
+     }
     }
     toolCallCount+=allowedCalls.length;
    }
@@ -483,7 +515,13 @@ export default {
      ...modelOptions
     });
    }
-   const reply=extractText(result);
+   let reply=extractText(result);
+   if (verifiedCalculation && toolsUsed.length === 1) {
+    const { expression, result: value, breakdown } = verifiedCalculation;
+    reply = expression.replace(/\*/g, "×") + " = " + value + ".\n\nDecomposição em dezenas e unidades:\n" +
+     breakdown.steps.map(step => step.expression + " = " + step.result).join("\n") +
+     "\nResultado verificado: " + breakdown.verifiedResult + ".";
+   }
    if(!reply) {
     const diagnostic=responseDiagnostic(result);
     console.error("AURORA_AI_EMPTY_RESPONSE",JSON.stringify(diagnostic));
