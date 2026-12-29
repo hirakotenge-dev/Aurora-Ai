@@ -202,7 +202,7 @@ test("fornece decomposição matemática verificável para multiplicação de do
     const toolMessage = input.messages.find(message => message.role === "tool");
     receivedToolResult = JSON.parse(toolMessage.content);
     assert.match(input.messages[0].content, /use exatamente os valores e etapas desse campo/);
-    return { response: "17 × 23 = 391." };
+    return { response: "17 × 23 = 391. 510 + 340 = 851." };
   };
 
   try {
@@ -223,8 +223,38 @@ test("fornece decomposição matemática verificável para multiplicação de do
         verifiedResult: 391
       }
     });
-    assert.equal(body.reply, "17 × 23 = 391.");
+    assert.equal(body.reply, "17 × 23 = 391.\\n\\nDecomposição em dezenas e unidades:\\n17 × 20 = 340\\n17 × 3 = 51\\n340 + 51 = 391\\nResultado verificado: 391.");
     assert.deepEqual(body.toolsUsed, [{ name: "calculate", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("preserva a precisão de multiplicações inteiras grandes", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeEnv();
+  let callCount = 0;
+  let toolResult = null;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "calc-large-integer", type: "function",
+        function: { name: "calculate", arguments: JSON.stringify({ expression: "1234567890123 * 10" }) }
+      }] } }] };
+    }
+    toolResult = JSON.parse(input.messages.find(message => message.role === "tool").content);
+    return { response: "resultado recebido" };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(toolResult.result, 12345678901230);
+    assert.equal(toolResult.breakdown.verifiedResult, 12345678901230);
+    assert.equal(body.reply, "1234567890123 × 10 = 12345678901230.\\n\\nDecomposição em dezenas e unidades:\\n1234567890123 × 10 = 12345678901230\\n1234567890123 × 0 = 0\\n12345678901230 + 0 = 12345678901230\\nResultado verificado: 12345678901230.");
   } finally {
     globalThis.fetch = originalFetch;
   }
