@@ -1,3 +1,5 @@
+import { createCapabilityRegistry } from "./src/agent/capability-registry.mjs";
+
 const ALLOWED_ORIGIN = "https://hirakotenge-dev.github.io";
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const SYSTEM_PROMPT = [
@@ -95,23 +97,6 @@ async function searchWeb(query,env) {
   if(!sources.length) throw new Error("A Tavily não encontrou fontes utilizáveis para essa consulta.");
   return sources;
 }
-const CALCULATOR_TOOL = {
-  type: "function",
-  function: {
-    name: "calculate",
-    description: "Calcula expressões aritméticas simples com precisão. Use quando o usuário pedir cálculos numéricos.",
-    parameters: {
-      type: "object",
-      properties: {
-        expression: {
-          type: "string",
-          description: "Expressão matemática usando números, parênteses e operadores +, -, *, /, %, **."
-        }
-      },
-      required: ["expression"]
-    }
-  }
-};
 function calculateExpression(expression) {
   if (typeof expression !== "string" || !expression.trim() || expression.length > 200) {
     throw new Error("Expressão inválida ou muito longa.");
@@ -187,11 +172,7 @@ async function executeToolCall(call, index, env) {
   let output;
   try {
     const args = typeof fn.arguments === "string" ? JSON.parse(fn.arguments) : fn.arguments;
-    if (fn.name === "calculate") output = calculateExpression(args?.expression);
-    else if (fn.name === "create_task") output = await createTask(env, args);
-    else if (fn.name === "list_tasks") output = { tasks: await readTasks(env, ["all","pending","completed"].includes(args?.status) ? args.status : "all") };
-    else if (fn.name === "complete_task") output = await completeTaskByTitle(env, args?.title);
-    else throw new Error("Ferramenta não autorizada.");
+    output = await CAPABILITY_REGISTRY.execute(fn.name, args, { env });
   } catch (error) {
     output = { error: String(error?.message || "Não foi possível executar a ferramenta.").slice(0, 180) };
   }
@@ -203,37 +184,6 @@ async function executeToolCall(call, index, env) {
   };
 }
 
-const TASK_TOOLS = [
-  {
-    type: "function",
-    function: {
-      name: "create_task",
-      description: "Cria uma tarefa na lista persistente do usuário. Use somente quando o usuário pedir claramente para criar, adicionar ou registrar uma tarefa.",
-      parameters: { type: "object", properties: {
-        title: { type: "string", description: "Título curto, até 240 caracteres." },
-        description: { type: "string", description: "Detalhes opcionais, até 2.000 caracteres." },
-        priority: { type: "string", enum: ["low", "normal", "high"] },
-        due_date: { type: "string", description: "Data limite opcional no formato AAAA-MM-DD." }
-      }, required: ["title"] }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "list_tasks",
-      description: "Consulta tarefas persistentes do usuário quando ele perguntar quais tarefas possui ou pedir sua lista.",
-      parameters: { type: "object", properties: { status: { type: "string", enum: ["all", "pending", "completed"] } } }
-    }
-  },
-  {
-    type: "function",
-    function: {
-      name: "complete_task",
-      description: "Marca uma tarefa existente como concluída. Use somente quando o usuário pedir claramente para concluir ou marcar como feita. Informe o título exato.",
-      parameters: { type: "object", properties: { title: { type: "string", description: "Título exato da tarefa." } }, required: ["title"] }
-    }
-  }
-];
 function validTaskDate(value) {
   if (value === null || value === undefined || value === "") return true;
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -291,6 +241,64 @@ async function completeTaskByTitle(env, title) {
   if (matches[0].status === "completed") return { task: matches[0], alreadyCompleted: true };
   return await updateTask(env, matches[0].id, { status: "completed" });
 }
+
+const CAPABILITY_REGISTRY = createCapabilityRegistry([
+  {
+    name: "calculate",
+    description: "Calcula expressões aritméticas simples com precisão. Use quando o usuário pedir cálculos numéricos.",
+    parameters: {
+      type: "object",
+      properties: {
+        expression: {
+          type: "string",
+          description: "Expressão matemática usando números, parênteses e operadores +, -, *, /, %, **."
+        }
+      },
+      required: ["expression"]
+    },
+    execute: async ({ expression }) => calculateExpression(expression)
+  },
+  {
+    name: "create_task",
+    description: "Cria uma tarefa na lista persistente do usuário. Use somente quando o usuário pedir claramente para criar, adicionar ou registrar uma tarefa.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Título curto, até 240 caracteres." },
+        description: { type: "string", description: "Detalhes opcionais, até 2.000 caracteres." },
+        priority: { type: "string", enum: ["low", "normal", "high"] },
+        due_date: { type: "string", description: "Data limite opcional no formato AAAA-MM-DD." }
+      },
+      required: ["title"]
+    },
+    execute: async (args, { env }) => createTask(env, args)
+  },
+  {
+    name: "list_tasks",
+    description: "Consulta tarefas persistentes do usuário quando ele perguntar quais tarefas possui ou pedir sua lista.",
+    parameters: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["all", "pending", "completed"] }
+      }
+    },
+    execute: async ({ status }, { env }) => ({
+      tasks: await readTasks(env, ["all", "pending", "completed"].includes(status) ? status : "all")
+    })
+  },
+  {
+    name: "complete_task",
+    description: "Marca uma tarefa existente como concluída. Use somente quando o usuário pedir claramente para concluir ou marcar como feita. Informe o título exato.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Título exato da tarefa." }
+      },
+      required: ["title"]
+    },
+    execute: async ({ title }, { env }) => completeTaskByTitle(env, title)
+  }
+]);
 
 async function readMemories(env) {
   const result=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories ORDER BY updated_at DESC LIMIT 50").all();
@@ -441,20 +449,39 @@ export default {
    const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (ordenada da atualização mais recente para a mais antiga; datas em UTC; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"; atualizado em "+m.updated_at+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
    const modelMessages=[{role:"system",content:SYSTEM_PROMPT+memoryContext+webContext+webFallbackContext},...messages];
    const modelOptions={max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}};
-   let result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL,...TASK_TOOLS],tool_choice:"auto",...modelOptions});
-   const requestedCalls=extractToolCalls(result);
+   const MAX_TOOL_CALLS=4;
+   const MAX_AGENT_TURNS=4;
    const toolsUsed=[];
-   if(requestedCalls.length) {
-    const allowedCalls=requestedCalls.slice(0,3);
+   let result;
+   let toolCallCount=0;
+   for(let turn=0;turn<MAX_AGENT_TURNS;turn++) {
+    result=await env.AI.run(MODEL,{messages:modelMessages,tools:CAPABILITY_REGISTRY.definitions(),tool_choice:"auto",...modelOptions});
+    const requestedCalls=extractToolCalls(result);
+    if(!requestedCalls.length) break;
+    const remaining=MAX_TOOL_CALLS-toolCallCount;
+    if(remaining<=0) break;
+    const allowedCalls=requestedCalls.slice(0,remaining);
     const root=result?.result&&typeof result.result==="object"?result.result:result;
     const assistantCallMessage=root?.choices?.[0]?.message||{};
-    modelMessages.push({role:"assistant",content:typeof assistantCallMessage.content==="string"?assistantCallMessage.content:"",tool_calls:allowedCalls});
-    for (const [index,call] of allowedCalls.entries()) {
-     const executed=await executeToolCall(call,index,env);
+    modelMessages.push({
+     role:"assistant",
+     content:assistantCallMessage.content??null,
+     tool_calls:allowedCalls
+    });
+    for(const [index,call] of allowedCalls.entries()) {
+     const executed=await executeToolCall(call,toolCallCount+index,env);
      modelMessages.push(executed.message);
      toolsUsed.push({name:executed.name,success:executed.success});
     }
-    result=await env.AI.run(MODEL,{messages:modelMessages,tools:[CALCULATOR_TOOL],tool_choice:"none",...modelOptions});
+    toolCallCount+=allowedCalls.length;
+   }
+   if(extractToolCalls(result).length) {
+    result=await env.AI.run(MODEL,{
+     messages:modelMessages,
+     tools:CAPABILITY_REGISTRY.definitions().filter(({function: tool})=>tool.name==="calculate"),
+     tool_choice:"none",
+     ...modelOptions
+    });
    }
    const reply=extractText(result);
    if(!reply) {

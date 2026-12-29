@@ -1,13 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { webcrypto } from "node:crypto";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
-const source = await readFile(new URL("../worker.js", import.meta.url), "utf8");
 const { default: worker } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
+  new URL("../worker.js", import.meta.url).href
 );
 
 const ORIGIN = "https://hirakotenge-dev.github.io";
@@ -167,7 +165,7 @@ test("executa ferramenta de cálculo e devolve o resultado ao modelo", async () 
         }]
       };
     }
-    assert.equal(input.tool_choice, "none");
+    assert.equal(input.tool_choice, "auto");
     const toolMessage = input.messages.find(message => message.role === "tool");
     receivedToolResult = JSON.parse(toolMessage.content);
     return { response: "O resultado é 30." };
@@ -322,6 +320,82 @@ test("cria uma tarefa persistente pela ferramenta do agente", async () => {
     assert.equal(env.tasks[0].priority, "high");
     assert.equal(body.reply, "Tarefa registrada.");
     assert.deepEqual(body.toolsUsed, [{ name: "create_task", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("executa ferramentas em turnos sucessivos e usa o resultado anterior", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  let callCount = 0;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "multi-create-1", type: "function",
+        function: { name: "create_task", arguments: JSON.stringify({ title: "Preparar relatório técnico" }) }
+      }] } }] };
+    }
+    if (callCount === 2) {
+      assert.equal(input.tool_choice, "auto");
+      const previousTool = input.messages.find(message => message.role === "tool");
+      assert.equal(JSON.parse(previousTool.content).task.title, "Preparar relatório técnico");
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "multi-list-1", type: "function",
+        function: { name: "list_tasks", arguments: JSON.stringify({ status: "pending" }) }
+      }] } }] };
+    }
+    if (callCount === 3) {
+      const toolMessages = input.messages.filter(message => message.role === "tool");
+      assert.equal(toolMessages.length, 2);
+      assert.equal(JSON.parse(toolMessages[1].content).tasks[0].title, "Preparar relatório técnico");
+      return { response: "A tarefa foi criada e confirmada na lista." };
+    }
+    throw new Error("Número inesperado de chamadas ao modelo.");
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(callCount, 3);
+    assert.equal(body.reply, "A tarefa foi criada e confirmada na lista.");
+    assert.deepEqual(body.toolsUsed, [
+      { name: "create_task", success: true },
+      { name: "list_tasks", success: true }
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("limita a execução a quatro chamadas de ferramenta por mensagem", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  let modelCalls = 0;
+  env.AI.run = async (model, input) => {
+    modelCalls++;
+    if (input.tool_choice === "none") {
+      assert.equal(input.messages.filter(message => message.role === "tool").length, 4);
+      return { response: "Interrompi a execução ao atingir o limite de segurança." };
+    }
+    const callNumber = modelCalls;
+    return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+      id: "bounded-call-" + callNumber, type: "function",
+      function: { name: "list_tasks", arguments: JSON.stringify({ status: "all" }) }
+    }] } }] };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.toolsUsed.length, 4);
+    assert.equal(modelCalls, 5);
+    assert.ok(body.toolsUsed.every(item => item.name === "list_tasks" && item.success));
   } finally {
     globalThis.fetch = originalFetch;
   }
