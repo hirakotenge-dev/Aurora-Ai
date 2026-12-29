@@ -282,6 +282,36 @@ test("ferramenta de escrita: intenção ambígua bloqueia execução e impede fa
 });
 
 
+test("pesquisa web: detecta consultas locais e preços sem exigir botão manual", async () => {
+  const cases = [
+    { content: "Quais restaurantes existem em Manaus?", reason: "consulta_local" },
+    { content: "Quanto custa atualmente uma assinatura de ferramenta X?", reason: "informacao_temporal" }
+  ];
+  for (const item of cases) {
+    const env = makeMemoryEnv();
+    const originalFetch = globalThis.fetch;
+    let searchCalls = 0;
+    globalThis.fetch = async () => {
+      searchCalls++;
+      return new Response(JSON.stringify({ results: [{
+        title: "Fonte externa", url: "https://example.com/result", content: "Resultado de teste"
+      }] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    try {
+      const response = await worker.fetch(request("/chat", {
+        method: "POST",
+        body: { messages: [{ role: "user", content: item.content }] }
+      }), env);
+      const body = await response.json();
+      assert.equal(response.status, 200);
+      assert.equal(searchCalls, 1);
+      assert.equal(body.webSearch.reason, item.reason);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+});
+
 test("pesquisa web: detecta automaticamente pedidos atuais e códigos de jogos", async () => {
   const env = makeMemoryEnv();
   const originalFetch = globalThis.fetch;
