@@ -106,7 +106,8 @@ function shouldSearchWeb(messages, forceSearch = false) {
   const userMessages = (Array.isArray(messages) ? messages : []).filter(item => item?.role === "user").slice(-3);
   const latest = normalizeSearchText(userMessages[userMessages.length - 1]?.content || "");
   const context = normalizeSearchText(userMessages.map(item => item.content).join(" "));
-  const explicit = /\b(pesquise|pesquisa na internet|pesquisar na internet|procure na internet|busque na internet|busque fontes|encontre fontes|cite fontes|referencias atuais|links oficiais|na web|na internet)\b/.test(latest);
+  const explicitNegation = /\b(nao|nunca|jamais)\b(?:\s+\w+){0,5}\s+\b(pesquise|pesquisa|pesquisar|procure|busque|encontre|cite|links|referencias)\b/.test(latest);
+  const explicit = !explicitNegation && /\b(pesquise|pesquisa na internet|pesquisar|procure|busque|encontre|cite|referencias atuais|links oficiais)\b/.test(latest);
   if (explicit) return { required: true, reason: "pedido_explicito" };
   const current = /\b(hoje|agora|atualmente|atualizado|atualizada|atualizados|atualizadas|mais recente|mais recentes|ultima versao|ultimo lancamento|ultimas noticias|noticias|noticia|em tempo real|ao vivo|esta semana|este mes|neste ano|preco|precos|quanto custa|qual o preco|preco de|valor atual|cotacao|valor da acao|dolar|euro|taxa de cambio|clima|previsao do tempo|aberto agora|horario de funcionamento|agenda de eventos|resultado de hoje|placar|classificacao|ranking atual|tendencia atual|lei vigente|legislacao atual|regulamento atual|edital atual|data de lancamento|data de estreia|quando sai|perto de mim|perto de onde estou|na minha regiao|proximo de mim|proxima de mim)\b/.test(latest);
   if (current) return { required: true, reason: "informacao_temporal" };
