@@ -166,13 +166,28 @@ function extractToolCalls(result) {
   const calls = root?.choices?.[0]?.message?.tool_calls;
   return Array.isArray(calls) ? calls : [];
 }
-async function executeToolCall(call, index, env) {
+function hasExplicitTaskMutationIntent(name, userText) {
+  const text = String(userText || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (name === "create_task") return /\b(crie|criar|adicionar|adicione|registre|registrar|inclua|incluir)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
+  if (name === "complete_task") return /\b(conclua|concluir|finalize|finalizar|marque|marcar|complete|completar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
+  return true;
+}
+async function executeToolCall(call, index, env, userText, idempotencyCache) {
   const callId = typeof call?.id === "string" && call.id ? call.id : "aurora-call-" + index;
   const fn = call?.function || {};
   let output;
   try {
     const args = typeof fn.arguments === "string" ? JSON.parse(fn.arguments) : fn.arguments;
-    output = await CAPABILITY_REGISTRY.execute(fn.name, args, { env });
+    if (!hasExplicitTaskMutationIntent(fn.name, userText)) {
+      throw new Error("Ação bloqueada: a solicitação não contém autorização explícita para alterar tarefas.");
+    }
+    const cacheKey = ["create_task", "complete_task"].includes(fn.name) ? fn.name + ":" + JSON.stringify(args) : null;
+    if (cacheKey && idempotencyCache.has(cacheKey)) {
+      output = { ...idempotencyCache.get(cacheKey), deduplicatedInTurn: true };
+    } else {
+      output = await CAPABILITY_REGISTRY.execute(fn.name, args, { env });
+      if (cacheKey && !output.error) idempotencyCache.set(cacheKey, output);
+    }
   } catch (error) {
     output = { error: String(error?.message || "Não foi possível executar a ferramenta.").slice(0, 180) };
   }
@@ -359,7 +374,13 @@ export default {
   if(path==="/health"&&request.method==="GET") {
    if(!env.AURORA_ACCESS_KEY||!env.AI||!env.MEMORY) return json({error:"Backend incompleto: configure AI, MEMORY e AURORA_ACCESS_KEY."},503,headers);
    if(!(await authorized(request,env))) return json({error:"Acesso não autorizado."},401,headers);
-   return json({ok:true,model:MODEL,memory:true},200,headers);
+   try {
+    await env.MEMORY.prepare("SELECT 1 AS connected").first();
+    return json({ok:true,model:MODEL,memory:true},200,headers);
+   } catch(error) {
+    console.error("AURORA_HEALTH_D1_ERROR",String(error?.message||error).slice(0,160));
+    return json({ok:false,model:MODEL,memory:false,error:"Banco de memória indisponível."},503,headers);
+   }
   }
   if(!env.AURORA_ACCESS_KEY||!env.AI||!env.MEMORY) return json({error:"Backend incompleto: configure AI, MEMORY e AURORA_ACCESS_KEY."},503,headers);
   if(!(await authorized(request,env))) return json({error:"Acesso não autorizado."},401,headers);
@@ -399,10 +420,12 @@ export default {
    const category=["general","technical","preference","project"].includes(body.category)?body.category:"general";
    if(!content||content.length>4000) return json({error:"A memória deve conter entre 1 e 4.000 caracteres."},400,headers);
    if(/\b(?:senha|password|token|api[_ -]?key|secret|chave privada)\b\s*[:=]\s*\S+/i.test(content)||/\bBearer\s+[A-Za-z0-9._~-]{24,}\b/i.test(content)||/\bsk-[A-Za-z0-9]{20,}\b/i.test(content)) return json({error:"Não armazene senhas, tokens, chaves ou segredos na memória."},400,headers);
-   const id=crypto.randomUUID(),now=new Date().toISOString();
    try {
+    const existing=await env.MEMORY.prepare("SELECT id,category,content,created_at,updated_at FROM memories WHERE content=? LIMIT 1").bind(content).first();
+    if(existing) return json({memory:existing,alreadySaved:true},200,headers);
+    const id=crypto.randomUUID(),now=new Date().toISOString();
     await env.MEMORY.prepare("INSERT INTO memories (id,category,content,created_at,updated_at) VALUES (?,?,?,?,?)").bind(id,category,content,now,now).run();
-    return json({memory:{id,category,content,created_at:now,updated_at:now}},201,headers);
+    return json({memory:{id,category,content,created_at:now,updated_at:now},alreadySaved:false},201,headers);
    } catch(error) { console.error("AURORA_MEMORY_WRITE_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível salvar a memória."},502,headers); }
   }
   if(path.startsWith("/memory/")&&request.method==="PUT") {
@@ -480,6 +503,8 @@ export default {
    const MAX_TOOL_CALLS=4;
    const MAX_AGENT_TURNS=4;
    const toolsUsed=[];
+   const idempotencyCache=new Map();
+   const userIntent=messages[messages.length-1].content;
    let verifiedCalculation=null;
    let result;
    let toolCallCount=0;
@@ -498,7 +523,7 @@ export default {
      tool_calls:allowedCalls
     });
     for(const [index,call] of allowedCalls.entries()) {
-     const executed=await executeToolCall(call,toolCallCount+index,env);
+     const executed=await executeToolCall(call,toolCallCount+index,env,userIntent,idempotencyCache);
      modelMessages.push(executed.message);
      toolsUsed.push({name:executed.name,success:executed.success});
      if (executed.name === "calculate") {
@@ -516,6 +541,8 @@ export default {
     });
    }
    let reply=extractText(result);
+   const failedMutation=toolsUsed.find(tool=>["create_task","complete_task"].includes(tool.name)&&!tool.success);
+   if(failedMutation) reply="Não concluí a alteração solicitada. A ferramenta "+failedMutation.name+" falhou e nenhum sucesso deve ser considerado confirmado. Verifique o erro e tente novamente.";
    if (verifiedCalculation && toolsUsed.length === 1) {
     const { expression, result: value, breakdown } = verifiedCalculation;
     reply = expression.replace(/\*/g, "×") + " = " + value + ".\n\nDecomposição em dezenas e unidades:\n" +
