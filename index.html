@@ -31,7 +31,53 @@
     .notice{padding:12px 14px;border-left:3px solid var(--blue);background:#10243a;color:#b9d2e9;border-radius:8px;margin-top:14px;font-size:13px}
     .chat-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 8px}.chat-tools .eyebrow{margin:0}.chat-menu{display:none;position:relative;margin:8px 0 12px;padding:12px;background:#091827;border:1px solid var(--line);border-radius:12px}.chat-menu.open{display:block}.chat-menu-actions{display:flex;gap:8px;flex-wrap:wrap}.chat-history{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}.chat-history button{border:1px solid var(--line);background:#10243a;color:var(--muted);border-radius:10px;padding:7px 10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-history button.active{border-color:var(--blue);color:var(--cyan);background:#12304b}.chat-menu-label{font-size:11px;color:var(--muted);margin:10px 0 5px}@media(max-width:720px){.chat-tools{align-items:center}.chat-history{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.chat-history button{flex:0 0 auto;max-width:190px}}\n    .mobile-nav{display:none}
     @media(max-width:720px){.shell{display:block;padding-bottom:76px}aside{display:none}main{padding:20px 15px}.top{align-items:flex-start}.status{font-size:10px}.grid{grid-template-columns:1fr}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:5;background:#081523f5;border-top:1px solid var(--line);justify-content:space-around;padding:8px 3px calc(8px + env(safe-area-inset-bottom))}.mobile-nav button{background:none;border:0;color:var(--muted);font-size:10px;padding:4px}.mobile-nav button span{display:block;font-size:19px}.mobile-nav button.active{color:var(--cyan)}.chat{height:46vh}.msg{max-width:94%}}
-  </style>
+
+    /* AURORA interface refinement */
+    :root{--bg:#071321;--panel:#0d1d30;--panel2:#122942;--line:#244563;--blue:#4b9fff;--cyan:#83ddff;--muted:#a7bad0;--text:#f1f7ff}
+    body{background:radial-gradient(ellipse at 12% 0%,#16436b66 0,transparent 38%),radial-gradient(ellipse at 90% 20%,#123a5c55 0,transparent 34%),var(--bg);letter-spacing:.01em}
+    .shell{max-width:1280px;grid-template-columns:250px minmax(0,1fr)}
+    aside{position:sticky;top:0;height:100vh;border-right:1px solid #244563;background:linear-gradient(180deg,#0a1a2bF5,#071321F5);backdrop-filter:blur(18px)}
+    .brand{font-size:19px;letter-spacing:2.4px}.brand-mark{background:linear-gradient(145deg,#143d60,#0b1c30);border-radius:12px}
+    .nav{transition:background .18s ease,color .18s ease,transform .18s ease}.nav:hover{transform:translateX(2px)}
+    main{padding:clamp(20px,3vw,42px);max-width:1100px;width:100%;margin:0 auto}
+    .top{padding-bottom:18px;border-bottom:1px solid #24456366}
+    .status{background:#0b2134;border-color:#285174;color:#b8dcf6;box-shadow:inset 0 1px #ffffff08}
+    .card{background:linear-gradient(145deg,#10243aF2,#0a1929F7);border-color:#294d6c;box-shadow:0 18px 55px #0003,inset 0 1px #ffffff08}
+    .welcome{position:relative;overflow:hidden;background:radial-gradient(circle at 92% 12%,#1d78b733,transparent 35%),linear-gradient(130deg,#122d49,#0b1a2b)}
+    .welcome:after{content:"✦";position:absolute;right:26px;top:8px;font-size:74px;color:#83ddff14;pointer-events:none}
+    .welcome p{max-width:650px}
+    .chat{height:min(54vh,520px);min-height:280px;padding:18px 8px;scroll-behavior:smooth}
+    .msg{border-radius:16px;line-height:1.6;box-shadow:0 5px 18px #0002}
+    .msg.user{background:linear-gradient(135deg,#164b75,#123658);border-color:#347db3}
+    .msg small{letter-spacing:1.1px;font-weight:750}
+    .composer{position:sticky;bottom:0;background:linear-gradient(180deg,transparent,#0c1b2c 25%);padding:16px 0 2px}
+    .composer input,.field{background:#081725;border-color:#2b4d6b;transition:border-color .18s,box-shadow .18s}
+    .composer input:focus,.field:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #4aa8ff20}
+    .primary,.secondary{transition:transform .16s,filter .16s,box-shadow .16s}
+    .primary:hover,.secondary:hover{filter:brightness(1.12);transform:translateY(-1px)}
+    .primary:active,.secondary:active{transform:translateY(0)}
+    button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+    .tile{background:linear-gradient(145deg,#10253a,#0a1928);border-color:#294b68}
+    .item{background:#0b1b2b;border-color:#294b68}
+    .notice{background:#10263c;border-left-color:var(--cyan)}
+    .chat-menu{background:#081827f5;box-shadow:0 14px 32px #0003}
+    .chat-history button{transition:border-color .16s,background .16s}
+    .mobile-nav{backdrop-filter:blur(18px);box-shadow:0 -10px 30px #0003}
+    @media(max-width:720px){
+      .shell{padding-bottom:84px}
+      main{padding:18px 13px 24px}
+      .top{margin-bottom:18px;padding-bottom:14px}
+      .card{padding:17px;border-radius:16px}
+      .welcome:after{right:12px;font-size:56px}
+      .chat{height:48vh;min-height:260px;padding:14px 2px}
+      .composer{gap:7px}
+      .composer .primary{padding:11px 13px}
+      .mobile-nav{display:flex;overflow-x:auto;justify-content:space-around;gap:0;padding:7px 2px calc(7px + env(safe-area-inset-bottom))}
+      .mobile-nav button{flex:1 0 0;min-width:0;white-space:nowrap;font-size:9px}
+      .mobile-nav button span{font-size:17px}
+    }
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+\n  </style>
 </head>
 <body>
 <div class="shell">
@@ -65,7 +111,7 @@
   </main>
 </div>
 <nav class="mobile-nav" id="mobileNav">
-  <button class="active" data-view="home"><span>⌂</span>Início</button><button data-view="memory"><span>◈</span>Memória</button><button data-view="projects"><span>▣</span>Projetos</button><button data-view="tasks"><span>✓</span>Tarefas</button><button data-view="settings"><span>⚙</span>Ajustes</button>
+  <button class="active" data-view="home"><span>⌂</span>Início</button><button data-view="memory"><span>◈</span>Memória</button><button data-view="projects"><span>▣</span>Projetos</button><button data-view="tasks"><span>✓</span>Tarefas</button><button data-view="automations"><span>⟳</span>Automações</button><button data-view="settings"><span>⚙</span>Ajustes</button>
 </nav>
 <script>
 const $=id=>document.getElementById(id);
@@ -76,14 +122,14 @@ let activeChatId=localStorage.getItem('aurora_activeChatId');
 if(!conversations.length){const legacy=store.get('chat');conversations=[{id:'chat-'+Date.now(),messages:legacy.length?legacy.map(m=>m.text==='Sistema local iniciado. Ainda não estou conectada a um modelo de inteligência artificial.'?{...m,text:greeting.text}:m):[greeting],createdAt:Date.now()}];}
 if(!activeChatId||!conversations.some(c=>c.id===activeChatId))activeChatId=conversations[0].id;
 let chat=(conversations.find(c=>c.id===activeChatId)?.messages||[greeting]).slice();
-function persistConversations(){const current=conversations.find(c=>c.id===activeChatId);if(current)current.messages=chat.slice();store.set('chats',conversations);store.set('chat',chat);localStorage.setItem('aurora_activeChatId',activeChatId);}
+function persistConversations(){const current=conversations.find(c=>c.id===activeChatId);if(current)current.messages=chat;store.set('chats',conversations);store.set('chat',chat);localStorage.setItem('aurora_activeChatId',activeChatId);}
 function conversationTitle(item){const first=(item.messages||[]).find(m=>m.role==='user'&&m.text);return first?first.text.slice(0,34)+(first.text.length>34?'…':''):'Nova conversa';}
 function renderConversationHistory(){const host=$('chatHistory');host.innerHTML='';conversations.slice().sort((a,b)=>b.createdAt-a.createdAt).forEach(item=>{const b=document.createElement('button');b.type='button';b.textContent=conversationTitle(item);b.title=conversationTitle(item);b.classList.toggle('active',item.id===activeChatId);b.onclick=()=>{persistConversations();activeChatId=item.id;localStorage.setItem('aurora_activeChatId',activeChatId);chat=(conversations.find(c=>c.id===activeChatId)?.messages||[greeting]).slice();renderChat();renderConversationHistory();};host.append(b)});}
 function renderChat(){ $('chat').innerHTML=''; chat.forEach(m=>{const d=document.createElement('div');d.className='msg '+(m.role==='user'?'user':'');const s=document.createElement('small');s.textContent=m.role==='user'?'VOCÊ':'AURORA';const t=document.createElement('div');t.textContent=m.text;d.append(s,t);$('chat').append(d)});$('chat').scrollTop=$('chat').scrollHeight;persistConversations();renderConversationHistory();}
 function createConversation(){persistConversations();const item={id:'chat-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),messages:[greeting],createdAt:Date.now()};conversations.push(item);activeChatId=item.id;chat=item.messages.slice();renderChat();}
 function resetCurrentConversation(){if(!confirm('Limpar somente as mensagens desta conversa? As outras conversas e as memórias persistentes serão mantidas.'))return;chat=[greeting];renderChat();}
 function reply(text){let t=text.toLowerCase();if(t.includes('hora')||t.includes('data'))return 'A data e a hora do dispositivo são: '+new Date().toLocaleString('pt-BR');if(t.includes('memória')||t.includes('memoria'))return 'Abra a seção Memória para guardar informações neste dispositivo.';if(t.includes('tarefa'))return 'Abra Tarefas para criar e acompanhar sua lista.';if(t.includes('projeto'))return 'Abra Projetos para registrar suas iniciativas.';if(t.includes('ajuda'))return 'Posso registrar mensagens nesta versão. A integração com IA real será adicionada posteriormente.';return 'Recebi sua mensagem. Minha interface está funcionando, mas ainda preciso ser conectada a um modelo de IA para responder de forma inteligente.'}
-async function sendMessage(v){chat.push({role:'user',text:v});$('messageInput').value='';renderChat();const cfg=store.get('apiConfig');if(!cfg||!cfg.endpoint||!cfg.token){chat.push({role:'aurora',text:reply(v)});renderChat();return}const input=$('messageInput');input.disabled=true;try{const messages=chat.slice(-12).map(m=>({role:m.role==='user'?'user':'assistant',content:m.text}));const response=await fetch((cfg.endpoint.endsWith('/')?cfg.endpoint.slice(0,-1):cfg.endpoint)+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.token},body:JSON.stringify({messages})});let data={};try{data=await response.json()}catch{}if(!response.ok){const diagnostic=data.diagnostic?' Diagnóstico: '+JSON.stringify(data.diagnostic):data.detail?' Detalhe: '+data.detail:'';throw new Error((data.error||('Erro HTTP '+response.status))+diagnostic)}if(typeof data.reply!=='string'||!data.reply.trim()){const diagnostic=data.diagnostic?' Diagnóstico: '+JSON.stringify(data.diagnostic):'';throw new Error('O servidor respondeu sem texto.'+diagnostic)}chat.push({role:'aurora',text:data.reply.trim()});}catch(err){chat.push({role:'aurora',text:'Falha na resposta da IA: '+(err.message||'Verifique a conexão e as configurações.')});}finally{input.disabled=false;input.focus();renderChat()}}
+async function sendMessage(v){const sendingChatId=activeChatId;const targetConversation=conversations.find(c=>c.id===sendingChatId);const targetChat=chat;targetChat.push({role:'user',text:v});$('messageInput').value='';renderChat();const cfg=store.get('apiConfig');if(!cfg||!cfg.endpoint||!cfg.token){if(targetConversation?.messages===targetChat){targetChat.push({role:'aurora',text:reply(v)});if(activeChatId===sendingChatId){chat=targetChat;renderChat()}else store.set('chats',conversations)}return}const input=$('messageInput');input.disabled=true;try{const messages=chat.slice(-12).map(m=>({role:m.role==='user'?'user':'assistant',content:m.text}));const response=await fetch((cfg.endpoint.endsWith('/')?cfg.endpoint.slice(0,-1):cfg.endpoint)+'/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.token},body:JSON.stringify({messages})});let data={};try{data=await response.json()}catch{}if(!response.ok){const diagnostic=data.diagnostic?' Diagnóstico: '+JSON.stringify(data.diagnostic):data.detail?' Detalhe: '+data.detail:'';throw new Error((data.error||('Erro HTTP '+response.status))+diagnostic)}if(typeof data.reply!=='string'||!data.reply.trim()){const diagnostic=data.diagnostic?' Diagnóstico: '+JSON.stringify(data.diagnostic):'';throw new Error('O servidor respondeu sem texto.'+diagnostic)}if(targetConversation?.messages===targetChat)targetChat.push({role:'aurora',text:data.reply.trim()});}catch(err){if(targetConversation?.messages===targetChat)targetChat.push({role:'aurora',text:'Falha na resposta da IA: '+(err.message||'Verifique a conexão e as configurações.')});}finally{input.disabled=false;input.focus();if(targetConversation?.messages===targetChat){if(activeChatId===sendingChatId){chat=targetChat;renderChat()}else store.set('chats',conversations)}}}
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();let v=$('messageInput').value.trim();if(v)sendMessage(v)});
 $('chatSettingsBtn').onclick=()=>{const menu=$('chatMenu');const open=menu.classList.toggle('open');$('chatSettingsBtn').setAttribute('aria-expanded',String(open));};
 $('newChatBtn').onclick=()=>{createConversation();$('chatMenu').classList.remove('open');$('chatSettingsBtn').setAttribute('aria-expanded','false');$('messageInput').focus();};
