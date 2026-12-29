@@ -258,7 +258,7 @@ const CAPABILITY_REGISTRY = createCapabilityRegistry([
     },
     execute: async ({ expression }) => {
       const calculation = calculateExpression(expression);
-      const multiplication = /^\\s*(\\d+)\\s*\\*\\s*(\\d+)\\s*$/.exec(expression);
+      const multiplication = /^\s*(\d+)\s*\*\s*(\d+)\s*$/.exec(expression);
       if (!multiplication) return calculation;
       const left = Number(multiplication[1]);
       const right = Number(multiplication[2]);
