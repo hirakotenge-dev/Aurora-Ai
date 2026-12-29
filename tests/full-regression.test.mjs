@@ -23,6 +23,7 @@ function makeMemoryEnv() {
             return {
               all: async () => ({ results: memories.filter(item => item.content === params[0]) }),
               first: async () => {
+                if (sql.includes("SELECT 1 AS connected")) return { connected: 1 };
                 if (sql.includes("WHERE content=?")) return memories.find(item => item.content === params[0]) || null;
                 if (sql.includes("WHERE id=?")) return memories.find(item => item.id === params[0]) || null;
                 return null;
@@ -198,4 +199,57 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   assert.match(html, /Apagar conversas, memórias locais, projetos e tarefas/);
   assert.match(html, /Área reservada para integrações futuras/);
   assert.match(html, /serviceWorker\.register/);
+});
+
+
+test("memória: POST idempotente não cria registros duplicados", async () => {
+  const env = makeMemoryEnv();
+  const payload = { content: "AURORA deve evitar duplicação", category: "technical" };
+  const first = await worker.fetch(request("/memory", { method: "POST", body: payload }), env);
+  const second = await worker.fetch(request("/memory", { method: "POST", body: payload }), env);
+  const firstBody = await first.json();
+  const secondBody = await second.json();
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 200);
+  assert.equal(firstBody.alreadySaved, false);
+  assert.equal(secondBody.alreadySaved, true);
+  assert.equal(secondBody.memory.id, firstBody.memory.id);
+  assert.equal(env.memories.length, 1);
+});
+
+test("health: confirma conectividade real com D1", async () => {
+  const env = makeMemoryEnv();
+  const healthy = await worker.fetch(request("/health"), env);
+  assert.equal(healthy.status, 200);
+  assert.equal((await healthy.json()).memory, true);
+
+  env.MEMORY.prepare = () => ({ first: async () => { throw new Error("D1 indisponível"); } });
+  const unavailable = await worker.fetch(request("/health"), env);
+  const body = await unavailable.json();
+  assert.equal(unavailable.status, 503);
+  assert.equal(body.memory, false);
+});
+
+test("ferramenta de escrita: intenção ambígua bloqueia execução e impede falsa confirmação", async () => {
+  const env = makeMemoryEnv();
+  let calls = 0;
+  env.AI.run = async () => {
+    calls++;
+    if (calls === 1) return { choices: [{ message: {
+      role: "assistant", content: null, tool_calls: [{
+        id: "create-task-ambiguous", type: "function",
+        function: { name: "create_task", arguments: JSON.stringify({ title: "Tarefa não autorizada" }) }
+      }]
+    } }] };
+    return { response: "Tarefa criada com sucesso!" };
+  };
+  const response = await worker.fetch(request("/chat", {
+    method: "POST",
+    body: { messages: [{ role: "user", content: "Quais tarefas estão pendentes?" }] }
+  }), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(body.toolsUsed, [{ name: "create_task", success: false }]);
+  assert.match(body.reply, /Não concluí a alteração solicitada/);
+  assert.equal(env.memories.length, 0);
 });
