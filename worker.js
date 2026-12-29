@@ -40,7 +40,9 @@ function responseDiagnostic(result) {
   const outer=result&&typeof result==="object"?result:null;
   const inner=outer?.result&&typeof outer.result==="object"?outer.result:outer;
   const choice=Array.isArray(inner?.choices)?inner.choices[0]:null;
-  return {resultType:typeof result,resultKeys:outer?Object.keys(outer).slice(0,16):[],nestedResultKeys:inner&&inner!==outer?Object.keys(inner).slice(0,16):[],choiceCount:Array.isArray(inner?.choices)?inner.choices.length:0,finishReason:typeof choice?.finish_reason==="string"?choice.finish_reason:null,messageKeys:choice?.message&&typeof choice.message==="object"?Object.keys(choice.message).slice(0,12):[]};
+  const usage=inner?.usage&&typeof inner.usage==="object"?inner.usage:null;
+  const completionDetails=usage?.completion_tokens_details&&typeof usage.completion_tokens_details==="object"?usage.completion_tokens_details:null;
+  return {resultType:typeof result,resultKeys:outer?Object.keys(outer).slice(0,16):[],nestedResultKeys:inner&&inner!==outer?Object.keys(inner).slice(0,16):[],choiceCount:Array.isArray(inner?.choices)?inner.choices.length:0,finishReason:typeof choice?.finish_reason==="string"?choice.finish_reason:null,messageKeys:choice?.message&&typeof choice.message==="object"?Object.keys(choice.message).slice(0,12):[],usage:usage?{promptTokens:usage.prompt_tokens,completionTokens:usage.completion_tokens,totalTokens:usage.total_tokens,reasoningTokens:completionDetails?.reasoning_tokens??null}:null};
 }
 export default {
  async fetch(request,env) {
@@ -71,7 +73,7 @@ export default {
   }
   if(messages[messages.length-1].role!=="user") return json({error:"A última mensagem precisa ser do usuário."},400,headers);
   try {
-   const result=await env.AI.run(MODEL,{messages:[{role:"system",content:SYSTEM_PROMPT},...messages],max_completion_tokens:1200});
+   const result=await env.AI.run(MODEL,{messages:[{role:"system",content:SYSTEM_PROMPT},...messages],max_completion_tokens:1200,chat_template_kwargs:{enable_thinking:false}});
    const reply=extractText(result);
    if(!reply) {
     const diagnostic=responseDiagnostic(result);
