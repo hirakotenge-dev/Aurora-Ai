@@ -11,7 +11,7 @@ const SYSTEM_PROMPT = [
 "CORS permite a origem https://hirakotenge-dev.github.io.",
 "O frontend usa localStorage para configurações locais. A memória persistente é armazenada no Cloudflare D1 pelo binding MEMORY, na tabela memories.",
 "Orçamento inicial pretendido: R$ 0,00. Não habilite planos pagos nem trate gastos como autorizados.",
-"A memória persistente abaixo é carregada pelo servidor. Você não executa SQL nem acessa D1 diretamente. Nunca invente comandos, tabelas, gravações ou confirmações de persistência. Só confirme uma gravação quando o servidor retornar memorySaved:true."
+"A memória persistente abaixo é carregada pelo servidor em ordem da atualização mais recente. Você não executa SQL nem acessa D1 diretamente. Nunca invente comandos, tabelas, gravações ou confirmações de persistência. Só confirme uma gravação quando o servidor retornar memorySaved:true. Quando duas memórias conflitarem sobre o mesmo fato, prefira a mais recente somente quando ela representar uma correção ou atualização explícita; se a ordem ou o significado não resolver o conflito, informe a divergência e peça esclarecimento. Não misture fatos antigos e novos como se fossem simultaneamente verdadeiros."
 ].join("\n");
 function cors(origin) {
   if (origin !== ALLOWED_ORIGIN) return {};
@@ -111,6 +111,24 @@ export default {
     return json({memory:{id,category,content,created_at:now,updated_at:now}},201,headers);
    } catch(error) { console.error("AURORA_MEMORY_WRITE_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível salvar a memória."},502,headers); }
   }
+  if(path.startsWith("/memory/")&&request.method==="PUT") {
+   const id=path.slice(8);
+   if(!/^[a-f0-9-]{36}$/i.test(id)) return json({error:"Identificador de memória inválido."},400,headers);
+   let body; try { body=await request.json(); } catch { return json({error:"Corpo JSON inválido."},400,headers); }
+   const content=typeof body.content==="string"?body.content.trim():"";
+   const category=["general","technical","preference","project"].includes(body.category)?body.category:"general";
+   if(!content||content.length>4000) return json({error:"A memória deve conter entre 1 e 4.000 caracteres."},400,headers);
+   if(containsSecret(content)) return json({error:"Não armazene senhas, tokens, chaves ou segredos na memória."},400,headers);
+   try {
+    const existing=await env.MEMORY.prepare("SELECT id FROM memories WHERE content=? AND id<>? LIMIT 1").bind(content,id).first();
+    if(existing) return json({error:"Outra memória já contém exatamente essa informação. A atualização foi cancelada para evitar duplicação.",duplicate:true},409,headers);
+    const now=new Date().toISOString();
+    const result=await env.MEMORY.prepare("UPDATE memories SET category=?, content=?, updated_at=? WHERE id=?").bind(category,content,now,id).run();
+    if(!(result.meta?.changes>0)) return json({error:"Memória não encontrada; nenhuma alteração foi feita."},404,headers);
+    const memory=await env.MEMORY.prepare("SELECT id, category, content, created_at, updated_at FROM memories WHERE id=?").bind(id).first();
+    return json({ok:true,memory},200,headers);
+   } catch(error) { console.error("AURORA_MEMORY_UPDATE_ERROR",String(error?.message||error).slice(0,200)); return json({error:"Não foi possível atualizar a memória."},502,headers); }
+  }
   if(path.startsWith("/memory/")&&request.method==="DELETE") {
    const id=path.slice(8);
    if(!/^[a-f0-9-]{36}$/i.test(id)) return json({error:"Identificador de memória inválido."},400,headers);
@@ -150,7 +168,7 @@ export default {
   }
   try {
    const memories=await readMemories(env);
-   const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (fatos salvos anteriormente; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
+   const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (ordenada da atualização mais recente para a mais antiga; datas em UTC; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"; atualizado em "+m.updated_at+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
    const result=await env.AI.run(MODEL,{messages:[{role:"system",content:SYSTEM_PROMPT+memoryContext},...messages],max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}});
    const reply=extractText(result);
    if(!reply) {
