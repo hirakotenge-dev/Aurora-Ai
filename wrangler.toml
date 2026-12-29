@@ -4,3 +4,8 @@ compatibility_date = "2026-12-28"
 
 [ai]
 binding = "AI"
+
+[[d1_databases]]
+binding = "MEMORY"
+database_name = "aurora-memory"
+database_id = "69a321e7-70ec-46ea-8489-52a9affa396f"
