@@ -9,7 +9,7 @@ const SYSTEM_PROMPT = [
 "Modelo Workers AI: @cf/zai-org/glm-4.7-flash. Binding de inferência: AI.",
 "Autenticação: Bearer Token validado contra o secret AURORA_ACCESS_KEY.",
 "CORS permite a origem https://hirakotenge-dev.github.io.",
-"O frontend usa localStorage para configurações e dados locais. A memória anterior não era sincronizada entre dispositivos.",
+"O frontend usa localStorage para configurações locais. A memória persistente é armazenada no Cloudflare D1 pelo binding MEMORY, na tabela memories.",
 "Orçamento inicial pretendido: R$ 0,00. Não habilite planos pagos nem trate gastos como autorizados.",
 "A memória persistente abaixo é carregada pelo servidor. Você não executa SQL nem acessa D1 diretamente. Nunca invente comandos, tabelas, gravações ou confirmações de persistência. Só confirme uma gravação quando o servidor retornar memorySaved:true."
 ].join("\n");
