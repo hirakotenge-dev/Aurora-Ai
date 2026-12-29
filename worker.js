@@ -516,7 +516,7 @@ export default {
     });
    }
    let reply=extractText(result);
-   if (verifiedCalculation) {
+   if (verifiedCalculation && toolsUsed.length === 1) {
     const { expression, result: value, breakdown } = verifiedCalculation;
     reply = expression.replace(/\*/g, "×") + " = " + value + ".\n\nDecomposição em dezenas e unidades:\n" +
      breakdown.steps.map(step => step.expression + " = " + step.result).join("\n") +
