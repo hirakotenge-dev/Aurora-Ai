@@ -476,6 +476,41 @@ test("limita a execução a quatro chamadas de ferramenta por mensagem", async (
   }
 });
 
+
+test("ferramenta de escrita: chamadas idênticas de criação são deduplicadas no mesmo turno", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  env.AI.run = async (_model, input) => {
+    if (input.messages.filter(message => message.role === "tool").length === 0) {
+      const args = JSON.stringify({ title: "Tarefa idempotente" });
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [
+        { id: "duplicate-create-1", type: "function", function: { name: "create_task", arguments: args } },
+        { id: "duplicate-create-2", type: "function", function: { name: "create_task", arguments: args } }
+      ] } }] };
+    }
+    const toolMessages = input.messages.filter(message => message.role === "tool");
+    assert.equal(JSON.parse(toolMessages[1].content).deduplicatedInTurn, true);
+    return { response: "A tarefa foi registrada uma única vez." };
+  };
+  try {
+    const response = await worker.fetch(makeRequest({
+      webSearch: false,
+      content: "Coloque uma tarefa para testar a idempotência."
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(env.tasks.length, 1);
+    assert.equal(body.reply, "A tarefa foi registrada uma única vez.");
+    assert.deepEqual(body.toolsUsed, [
+      { name: "create_task", success: true },
+      { name: "create_task", success: true }
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("conclui uma tarefa pelo título exato", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
