@@ -6,7 +6,7 @@ Aplicativo PWA pessoal, desenvolvido para Android com ferramentas gratuitas.
 - `index.html`: interface PWA, conversa, memória local, projetos, tarefas e configurações.
 - `manifest.json`: metadados de instalação.
 - `sw.js`: cache offline e atualização da PWA.
-- `worker.js`: código-fonte versionado do backend Cloudflare Worker.
+- `worker.js`: backend Cloudflare Worker, autenticação, inferência e API de memória persistente.
 - `wrangler.toml`: configuração do Worker e vínculo Workers AI.
 
 ## Interface
@@ -19,17 +19,17 @@ Endpoint: https://aurora-ai-api.hirakotenge.workers.dev
 
 Modelo configurado: `@cf/zai-org/glm-4.7-flash`
 
-O Worker exige Bearer token, valida a origem CORS autorizada, limita o histórico e não registra o conteúdo das conversas. A chave `AURORA_ACCESS_KEY` permanece como segredo na Cloudflare e nunca deve ser commitada neste repositório.
+O Worker exige Bearer token, valida a origem CORS autorizada, limita o histórico e não registra o conteúdo das conversas. A memória persistente usa Cloudflare D1 no plano gratuito, vinculada como `MEMORY`; a API autenticada oferece leitura, gravação e exclusão de memórias. A chave `AURORA_ACCESS_KEY` permanece como segredo na Cloudflare e nunca deve ser commitada neste repositório.
 
-O endpoint `/health` verifica autenticação e configuração. O endpoint `/chat` encaminha mensagens ao Workers AI. No aplicativo, use **Configurações → Testar servidor** para verificar autenticação e inferência real.
+O endpoint `/health` verifica autenticação e configuração. O endpoint `/chat` encaminha mensagens ao Workers AI. No aplicativo, use **Configurações → Testar servidor** para verificar autenticação e inferência real. A tela **Memória** sincroniza notas com o backend quando conectado; sem conexão, as notas ficam apenas no dispositivo.
 
 ## Custos e limites
-O projeto mantém como meta orçamento inicial de R$ 0. A disponibilidade e a franquia gratuita do Workers AI podem mudar; confira o painel da Cloudflare antes de habilitar qualquer cobrança. Não habilite serviços pagos sem decisão explícita.
+O projeto mantém como meta orçamento inicial de R$ 0. D1 no Workers Free inclui limites diários de leitura e gravação e armazenamento total; ao exceder os limites, consultas podem falhar até o reset diário. Não mude para plano pago para contornar limites sem autorização explícita. Confira as franquias vigentes no painel da Cloudflare. Não habilite serviços pagos sem decisão explícita.
 
 ## Capacidades e pendências
 - Conversa com o modelo: backend implantado; o teste completo pelo dispositivo ainda depende da chave configurada localmente.
 - Pesquisa na internet em tempo real: ainda não integrada. Tavily está em avaliação como possível provedor com plano gratuito; não há chave nem integração configurada.
-- Memória: atualmente local ao navegador, sem sincronização na nuvem.
+- Memória: sincronizada com Cloudflare D1; o chat inclui automaticamente as memórias salvas no contexto do modelo. Memórias inseridas antes desta atualização no armazenamento local não são enviadas automaticamente ao servidor.
 - Voz: há ditado do navegador quando suportado; respostas faladas ainda não estão implementadas.
 - Integrações externas e automações no próprio app: pendentes.
 
