@@ -449,20 +449,39 @@ export default {
    const memoryContext=memories.length?"\n\nMEMÓRIA PERSISTENTE DO USUÁRIO (ordenada da atualização mais recente para a mais antiga; datas em UTC; use quando relevantes):\n"+memories.map(m=>"- ["+m.category+"; atualizado em "+m.updated_at+"] "+m.content).join("\n"):"\n\nAinda não há memórias adicionais salvas pelo usuário.";
    const modelMessages=[{role:"system",content:SYSTEM_PROMPT+memoryContext+webContext+webFallbackContext},...messages];
    const modelOptions={max_completion_tokens:1400,chat_template_kwargs:{enable_thinking:false}};
-   let result=await env.AI.run(MODEL,{messages:modelMessages,tools:CAPABILITY_REGISTRY.definitions(),tool_choice:"auto",...modelOptions});
-   const requestedCalls=extractToolCalls(result);
+   const MAX_TOOL_CALLS=4;
+   const MAX_AGENT_TURNS=4;
    const toolsUsed=[];
-   if(requestedCalls.length) {
-    const allowedCalls=requestedCalls.slice(0,3);
+   let result;
+   let toolCallCount=0;
+   for(let turn=0;turn<MAX_AGENT_TURNS;turn++) {
+    result=await env.AI.run(MODEL,{messages:modelMessages,tools:CAPABILITY_REGISTRY.definitions(),tool_choice:"auto",...modelOptions});
+    const requestedCalls=extractToolCalls(result);
+    if(!requestedCalls.length) break;
+    const remaining=MAX_TOOL_CALLS-toolCallCount;
+    if(remaining<=0) break;
+    const allowedCalls=requestedCalls.slice(0,remaining);
     const root=result?.result&&typeof result.result==="object"?result.result:result;
     const assistantCallMessage=root?.choices?.[0]?.message||{};
-    modelMessages.push({role:"assistant",content:typeof assistantCallMessage.content==="string"?assistantCallMessage.content:"",tool_calls:allowedCalls});
-    for (const [index,call] of allowedCalls.entries()) {
-     const executed=await executeToolCall(call,index,env);
+    modelMessages.push({
+     role:"assistant",
+     content:assistantCallMessage.content??null,
+     tool_calls:allowedCalls
+    });
+    for(const [index,call] of allowedCalls.entries()) {
+     const executed=await executeToolCall(call,toolCallCount+index,env);
      modelMessages.push(executed.message);
      toolsUsed.push({name:executed.name,success:executed.success});
     }
-    result=await env.AI.run(MODEL,{messages:modelMessages,tools:CAPABILITY_REGISTRY.definitions().filter(({function: tool}) => tool.name === "calculate"),tool_choice:"none",...modelOptions});
+    toolCallCount+=allowedCalls.length;
+   }
+   if(toolCallCount>0) {
+    result=await env.AI.run(MODEL,{
+     messages:modelMessages,
+     tools:CAPABILITY_REGISTRY.definitions().filter(({function: tool})=>tool.name==="calculate"),
+     tool_choice:"none",
+     ...modelOptions
+    });
    }
    const reply=extractText(result);
    if(!reply) {
