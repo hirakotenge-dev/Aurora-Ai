@@ -235,7 +235,7 @@ function makeTaskEnv() {
   const tasks = [];
   env.tasks = tasks;
   env.MEMORY.prepare = (sql) => ({
-    all: async () => ({ results: [] }),
+    all: async () => ({ results: sql.includes("FROM tasks") ? tasks.slice() : [] }),
     bind: (...params) => ({
       all: async () => {
         if (sql.includes("lower(title)=lower(?)")) {
@@ -327,7 +327,7 @@ test("cria uma tarefa persistente pela ferramenta do agente", async () => {
   }
 });
 
-test("lista e conclui tarefas sem atingir registros com títulos ambíguos", async () => {
+test("conclui uma tarefa pelo título exato", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
   const env = makeTaskEnv();
@@ -375,4 +375,106 @@ test("expõe tarefas persistentes por API autenticada", async () => {
   const listedBody = await listed.json();
   assert.equal(listed.status, 200);
   assert.equal(listedBody.tasks.length, 1);
+});
+
+test("lista tarefas pela ferramenta do agente", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  env.tasks.push({
+    id: "task-list-1", title: "Auditar memória", description: "",
+    status: "pending", priority: "high", due_date: null,
+    created_at: "2026-12-28T00:00:00.000Z", updated_at: "2026-12-28T00:00:00.000Z"
+  });
+  let callCount = 0;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+      id: "task-list-call", type: "function",
+      function: { name: "list_tasks", arguments: JSON.stringify({ status: "pending" }) }
+    }] } }] };
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    assert.equal(JSON.parse(toolMessage.content).tasks[0].title, "Auditar memória");
+    return { response: "Há uma tarefa pendente." };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.toolsUsed, [{ name: "list_tasks", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("não conclui tarefas quando o título é ambíguo", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  for (const id of ["task-duplicate-1", "task-duplicate-2"]) {
+    env.tasks.push({
+      id, title: "Preparar relatório", description: "",
+      status: "pending", priority: "normal", due_date: null,
+      created_at: "2026-12-28T00:00:00.000Z", updated_at: "2026-12-28T00:00:00.000Z"
+    });
+  }
+  let callCount = 0;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+      id: "task-ambiguous-call", type: "function",
+      function: { name: "complete_task", arguments: JSON.stringify({ title: "Preparar relatório" }) }
+    }] } }] };
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    assert.match(JSON.parse(toolMessage.content).error, /mesmo título/);
+    return { response: "Encontrei tarefas com o mesmo título. Qual delas deseja concluir?" };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.ok(env.tasks.every(task => task.status === "pending"));
+    assert.deepEqual(body.toolsUsed, [{ name: "complete_task", success: false }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("permite preflight CORS para atualização de tarefas", async () => {
+  const response = await worker.fetch(new Request("https://aurora-test.workers.dev/tasks/task-1", {
+    method: "OPTIONS",
+    headers: {
+      Origin: ORIGIN,
+      "Access-Control-Request-Method": "PATCH"
+    }
+  }), makeTaskEnv());
+
+  assert.equal(response.status, 204);
+  assert.match(response.headers.get("Access-Control-Allow-Methods"), /PATCH/);
+});
+
+test("permite atualizar e excluir tarefas pela API", async () => {
+  const env = makeTaskEnv();
+  const created = await worker.fetch(makeApiRequest("/tasks", {
+    method: "POST",
+    body: { title: "Revisar testes" }
+  }), env);
+  const createdBody = await created.json();
+  const id = createdBody.task.id;
+
+  const updated = await worker.fetch(makeApiRequest("/tasks/" + id, {
+    method: "PATCH",
+    body: { status: "completed" }
+  }), env);
+  const updatedBody = await updated.json();
+  assert.equal(updated.status, 200);
+  assert.equal(updatedBody.task.status, "completed");
+
+  const deleted = await worker.fetch(makeApiRequest("/tasks/" + id, { method: "DELETE" }), env);
+  const deletedBody = await deleted.json();
+  assert.equal(deleted.status, 200);
+  assert.equal(deletedBody.deleted, 1);
+  assert.equal(env.tasks.length, 0);
 });
