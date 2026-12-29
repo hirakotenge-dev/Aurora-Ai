@@ -80,7 +80,7 @@ test("não chama Tavily quando a pesquisa não foi solicitada", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para revisar a arquitetura da AURORA." }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Explique a diferença entre massa e peso." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -388,7 +388,7 @@ test("cria uma tarefa persistente pela ferramenta do agente", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Preparar relatório." }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para revisar a arquitetura da AURORA." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(env.tasks.length, 1);
@@ -432,7 +432,7 @@ test("executa ferramentas em turnos sucessivos e usa o resultado anterior", asyn
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Explique a diferença entre massa e peso." }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para preparar relatório técnico." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(callCount, 3);
@@ -465,7 +465,7 @@ test("limita a execução a quatro chamadas de ferramenta por mensagem", async (
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste todas as minhas tarefas." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.toolsUsed.length, 4);
@@ -500,7 +500,7 @@ test("conclui uma tarefa pelo título exato", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Estudar Workers AI." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(env.tasks[0].status, "completed");
@@ -548,7 +548,7 @@ test("lista tarefas pela ferramenta do agente", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste as tarefas pendentes." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(body.toolsUsed, [{ name: "list_tasks", success: true }]);
@@ -581,7 +581,7 @@ test("não conclui tarefas quando o título é ambíguo", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Preparar relatório." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.ok(env.tasks.every(task => task.status === "pending"));
