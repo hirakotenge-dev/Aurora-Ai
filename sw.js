@@ -1,4 +1,4 @@
-const CACHE = 'aurora-ai-v11';
+const CACHE = 'aurora-ai-v12';
 const FILES = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', event => {
