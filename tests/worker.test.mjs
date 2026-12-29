@@ -185,6 +185,51 @@ test("executa ferramenta de cálculo e devolve o resultado ao modelo", async () 
   }
 });
 
+test("fornece decomposição matemática verificável para multiplicação de dois algarismos", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeEnv();
+  let callCount = 0;
+  let receivedToolResult = null;
+  env.AI.run = async (model, input) => {
+    callCount++;
+    if (callCount === 1) {
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "calc-breakdown-1", type: "function",
+        function: { name: "calculate", arguments: JSON.stringify({ expression: "17 * 23" }) }
+      }] } }] };
+    }
+    const toolMessage = input.messages.find(message => message.role === "tool");
+    receivedToolResult = JSON.parse(toolMessage.content);
+    assert.match(input.messages[0].content, /use exatamente os valores e etapas desse campo/);
+    return { response: "17 × 23 = 391." };
+  };
+
+  try {
+    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(callCount, 2);
+    assert.deepEqual(receivedToolResult, {
+      expression: "17 * 23",
+      result: 391,
+      breakdown: {
+        method: "decomposição em dezenas e unidades",
+        steps: [
+          { expression: "17 × 20", result: 340 },
+          { expression: "17 × 3", result: 51 },
+          { expression: "340 + 51", result: 391 }
+        ],
+        verifiedResult: 391
+      }
+    });
+    assert.equal(body.reply, "17 × 23 = 391.");
+    assert.deepEqual(body.toolsUsed, [{ name: "calculate", success: true }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("bloqueia código arbitrário dentro dos argumentos da ferramenta", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
