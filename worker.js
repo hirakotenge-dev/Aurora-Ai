@@ -159,7 +159,7 @@ function calculateExpression(expression) {
   const value = addSub();
   if (index !== tokens.length) throw new Error("A expressão possui uma sequência inválida.");
   if (!Number.isFinite(value) || Math.abs(value) > 1e15) throw new Error("O resultado está fora do intervalo permitido.");
-  return { expression, result: Number(value.toPrecision(12)) };
+  return { expression, result: Number.isSafeInteger(value) ? value : Number(value.toPrecision(12)) };
 }
 function extractToolCalls(result) {
   const root = result?.result && typeof result.result === "object" ? result.result : result;
@@ -264,17 +264,22 @@ const CAPABILITY_REGISTRY = createCapabilityRegistry([
       const right = Number(multiplication[2]);
       const tens = Math.floor(right / 10) * 10;
       const units = right % 10;
-      if (Number.isSafeInteger(left) && Number.isSafeInteger(right) && right >= 10 && right <= 99 && Number.isSafeInteger(left * tens) && Number.isSafeInteger(left * units)) {
+      const partialTens = left * tens;
+      const partialUnits = left * units;
+      const partialSum = partialTens + partialUnits;
+      if (Number.isSafeInteger(left) && Number.isSafeInteger(right) && right >= 10 && right <= 99 &&
+          Number.isSafeInteger(partialTens) && Number.isSafeInteger(partialUnits) &&
+          Number.isSafeInteger(partialSum) && partialSum === calculation.result) {
         return {
           ...calculation,
           breakdown: {
             method: "decomposição em dezenas e unidades",
             steps: [
-              { expression: left + " × " + tens, result: left * tens },
-              { expression: left + " × " + units, result: left * units },
-              { expression: (left * tens) + " + " + (left * units), result: left * tens + left * units }
+              { expression: left + " × " + tens, result: partialTens },
+              { expression: left + " × " + units, result: partialUnits },
+              { expression: partialTens + " + " + partialUnits, result: partialSum }
             ],
-            verifiedResult: calculation.result
+            verifiedResult: partialSum
           }
         };
       }
@@ -475,6 +480,7 @@ export default {
    const MAX_TOOL_CALLS=4;
    const MAX_AGENT_TURNS=4;
    const toolsUsed=[];
+   let verifiedCalculation=null;
    let result;
    let toolCallCount=0;
    for(let turn=0;turn<MAX_AGENT_TURNS;turn++) {
@@ -495,6 +501,9 @@ export default {
      const executed=await executeToolCall(call,toolCallCount+index,env);
      modelMessages.push(executed.message);
      toolsUsed.push({name:executed.name,success:executed.success});
+     if (executed.name === "calculate") {
+      verifiedCalculation = executed.success && executed.output?.breakdown ? executed.output : null;
+     }
     }
     toolCallCount+=allowedCalls.length;
    }
@@ -506,7 +515,13 @@ export default {
      ...modelOptions
     });
    }
-   const reply=extractText(result);
+   let reply=extractText(result);
+   if (verifiedCalculation) {
+    const { expression, result: value, breakdown } = verifiedCalculation;
+    reply = expression.replace(/\*/g, "×") + " = " + value + ".\n\nDecomposição em dezenas e unidades:\n" +
+     breakdown.steps.map(step => step.expression + " = " + step.result).join("\n") +
+     "\nResultado verificado: " + breakdown.verifiedResult + ".";
+   }
    if(!reply) {
     const diagnostic=responseDiagnostic(result);
     console.error("AURORA_AI_EMPTY_RESPONSE",JSON.stringify(diagnostic));
