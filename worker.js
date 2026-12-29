@@ -108,8 +108,11 @@ function shouldSearchWeb(messages, forceSearch = false) {
   const context = normalizeSearchText(userMessages.map(item => item.content).join(" "));
   const explicit = /\b(pesquise|pesquisa na internet|pesquisar na internet|procure na internet|busque na internet|busque fontes|encontre fontes|cite fontes|referencias atuais|links oficiais|na web|na internet)\b/.test(latest);
   if (explicit) return { required: true, reason: "pedido_explicito" };
-  const current = /\b(hoje|agora|atualmente|atualizado|atualizada|atualizados|atualizadas|mais recente|mais recentes|ultima versao|ultimo lancamento|ultimas noticias|noticias|noticia|em tempo real|ao vivo|esta semana|este mes|neste ano|preco|precos|cotacao|valor da acao|dolar|euro|taxa de cambio|clima|previsao do tempo|aberto agora|horario de funcionamento|agenda de eventos|resultado de hoje|placar|classificacao|ranking atual|tendencia atual|lei vigente|legislacao atual|regulamento atual|edital atual|perto de mim|perto de onde estou|na minha regiao|proximo de mim|proxima de mim)\b/.test(latest);
+  const current = /\b(hoje|agora|atualmente|atualizado|atualizada|atualizados|atualizadas|mais recente|mais recentes|ultima versao|ultimo lancamento|ultimas noticias|noticias|noticia|em tempo real|ao vivo|esta semana|este mes|neste ano|preco|precos|quanto custa|qual o preco|preco de|valor atual|cotacao|valor da acao|dolar|euro|taxa de cambio|clima|previsao do tempo|aberto agora|horario de funcionamento|agenda de eventos|resultado de hoje|placar|classificacao|ranking atual|tendencia atual|lei vigente|legislacao atual|regulamento atual|edital atual|data de lancamento|data de estreia|quando sai|perto de mim|perto de onde estou|na minha regiao|proximo de mim|proxima de mim)\b/.test(latest);
   if (current) return { required: true, reason: "informacao_temporal" };
+  const localCategory = /\b(restaurante|restaurantes|cafe|cafes|hotel|hoteis|pousada|farmacia|hospital|clinica|dentista|oficina|barbearia|academia|mercado|supermercado|loja|lojas|servico|servicos|advogado|escola|universidade|posto|shopping|eventos?)\b/.test(latest);
+  const localScope = /\b(em|no|na|nos|nas|perto|proximo|proxima|bairro|regiao|cidade|meu bairro|minha cidade)\b/.test(latest);
+  if (localCategory && localScope) return { required: true, reason: "consulta_local" };
   const gameCodes = /\b(codigos?|codes?|resgate|redeem)\b/.test(latest) && /\b(jogo|game|roblox|minecraft|fortnite|genshin|attack on titan|free fire|valorant)\b/.test(context);
   if (gameCodes) return { required: true, reason: "codigos_de_jogo" };
   const followUpCurrent = /\b(ainda esta|continua valido|continua valendo|mudou recentemente|isso mudou|e atualmente|e hoje|qual o preco|quanto custa hoje)\b/.test(latest);
@@ -191,6 +194,13 @@ function hasExplicitTaskMutationIntent(name, userText) {
   if (name === "complete_task") return /\b(conclua|concluir|finalize|finalizar|marque|marcar|complete|completar|termine|terminar|encerre|encerrar)\b/.test(text) && /\b(tarefa|tarefas)\b/.test(text);
   return true;
 }
+function stableSerialize(value) {
+  if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableSerialize(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
 async function executeToolCall(call, index, env, userText, idempotencyCache) {
   const callId = typeof call?.id === "string" && call.id ? call.id : "aurora-call-" + index;
   const fn = call?.function || {};
@@ -200,7 +210,7 @@ async function executeToolCall(call, index, env, userText, idempotencyCache) {
     if (!hasExplicitTaskMutationIntent(fn.name, userText)) {
       throw new Error("Ação bloqueada: a solicitação não contém autorização explícita para alterar tarefas.");
     }
-    const cacheKey = ["create_task", "complete_task"].includes(fn.name) ? fn.name + ":" + JSON.stringify(args) : null;
+    const cacheKey = ["create_task", "complete_task"].includes(fn.name) ? fn.name + ":" + stableSerialize(args) : null;
     if (cacheKey && idempotencyCache.has(cacheKey)) {
       output = { ...idempotencyCache.get(cacheKey), deduplicatedInTurn: true };
     } else {
