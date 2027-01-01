@@ -30,7 +30,7 @@ function makeEnv() {
   };
 }
 
-function makeRequest({ webSearch = false, origin = ORIGIN, authorized = true } = {}) {
+function makeRequest({ webSearch = false, origin = ORIGIN, authorized = true, content = "Consegue códigos de Attack on Titan Revolution?" } = {}) {
   return new Request("https://aurora-test.workers.dev/chat", {
     method: "POST",
     headers: {
@@ -40,7 +40,7 @@ function makeRequest({ webSearch = false, origin = ORIGIN, authorized = true } =
     },
     body: JSON.stringify({
       webSearch,
-      messages: [{ role: "user", content: "Consegue códigos de Attack on Titan Revolution?" }]
+      messages: [{ role: "user", content }]
     })
   });
 }
@@ -80,7 +80,7 @@ test("não chama Tavily quando a pesquisa não foi solicitada", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Explique a diferença entre massa e peso." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -172,7 +172,7 @@ test("executa ferramenta de cálculo e devolve o resultado ao modelo", async () 
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para preparar relatório técnico." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -206,7 +206,7 @@ test("fornece decomposição matemática verificável para multiplicação de do
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste todas as minhas tarefas." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(callCount, 2);
@@ -249,7 +249,7 @@ test("preserva a precisão de multiplicações inteiras grandes", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Estudar Workers AI." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(toolResult.result, 12345678901230);
@@ -292,7 +292,7 @@ test("bloqueia código arbitrário dentro dos argumentos da ferramenta", async (
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste as tarefas pendentes." }), env);
     const body = await response.json();
 
     assert.equal(response.status, 200);
@@ -388,7 +388,7 @@ test("cria uma tarefa persistente pela ferramenta do agente", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para revisar a arquitetura da AURORA." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(env.tasks.length, 1);
@@ -432,7 +432,7 @@ test("executa ferramentas em turnos sucessivos e usa o resultado anterior", asyn
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Crie uma tarefa para preparar relatório técnico." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(callCount, 3);
@@ -465,12 +465,84 @@ test("limita a execução a quatro chamadas de ferramenta por mensagem", async (
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste todas as minhas tarefas." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.toolsUsed.length, 4);
     assert.equal(modelCalls, 5);
     assert.ok(body.toolsUsed.every(item => item.name === "list_tasks" && item.success));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("ferramenta de escrita: nega mutações quando o usuário expressa proibição", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const cases = [
+    { name: "create_task", content: "Não crie uma tarefa para isso.", args: { title: "Não autorizada" } },
+    { name: "complete_task", content: "Não conclua a tarefa Estudar Workers AI.", args: { title: "Estudar Workers AI" } }
+  ];
+  for (const item of cases) {
+    const env = makeTaskEnv();
+    if (item.name === "complete_task") env.tasks.push({
+      id: "task-negative", title: "Estudar Workers AI", description: "",
+      status: "pending", priority: "normal", due_date: null,
+      created_at: "2026-12-28T00:00:00.000Z", updated_at: "2026-12-28T00:00:00.000Z"
+    });
+    let calls = 0;
+    env.AI.run = async () => {
+      calls++;
+      if (calls === 1) return { choices: [{ message: { role: "assistant", content: null, tool_calls: [{
+        id: "negative-mutation", type: "function",
+        function: { name: item.name, arguments: JSON.stringify(item.args) }
+      }] } }] };
+      return { response: "Ação não executada." };
+    };
+    const response = await worker.fetch(makeRequest({
+      webSearch: false,
+      content: item.content
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.toolsUsed[0].success, false);
+    assert.match(body.reply, /Não concluí a alteração solicitada/);
+    if (item.name === "create_task") assert.equal(env.tasks.length, 0);
+    else assert.equal(env.tasks[0].status, "pending");
+  }
+  globalThis.fetch = originalFetch;
+});
+
+test("ferramenta de escrita: chamadas idênticas de criação são deduplicadas no mesmo turno", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Pesquisa não solicitada"); };
+  const env = makeTaskEnv();
+  env.AI.run = async (_model, input) => {
+    if (input.messages.filter(message => message.role === "tool").length === 0) {
+      const args = JSON.stringify({ title: "Tarefa idempotente" });
+      return { choices: [{ message: { role: "assistant", content: null, tool_calls: [
+        { id: "duplicate-create-1", type: "function", function: { name: "create_task", arguments: args } },
+        { id: "duplicate-create-2", type: "function", function: { name: "create_task", arguments: args } }
+      ] } }] };
+    }
+    const toolMessages = input.messages.filter(message => message.role === "tool");
+    assert.equal(JSON.parse(toolMessages[1].content).deduplicatedInTurn, true);
+    return { response: "A tarefa foi registrada uma única vez." };
+  };
+  try {
+    const response = await worker.fetch(makeRequest({
+      webSearch: false,
+      content: "Coloque uma tarefa para testar a idempotência."
+    }), env);
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(env.tasks.length, 1);
+    assert.equal(body.reply, "A tarefa foi registrada uma única vez.");
+    assert.deepEqual(body.toolsUsed, [
+      { name: "create_task", success: true },
+      { name: "create_task", success: true }
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -500,7 +572,7 @@ test("conclui uma tarefa pelo título exato", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Estudar Workers AI." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(env.tasks[0].status, "completed");
@@ -548,7 +620,7 @@ test("lista tarefas pela ferramenta do agente", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Liste as tarefas pendentes." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.deepEqual(body.toolsUsed, [{ name: "list_tasks", success: true }]);
@@ -581,7 +653,7 @@ test("não conclui tarefas quando o título é ambíguo", async () => {
   };
 
   try {
-    const response = await worker.fetch(makeRequest({ webSearch: false }), env);
+    const response = await worker.fetch(makeRequest({ webSearch: false, content: "Conclua a tarefa Preparar relatório." }), env);
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.ok(env.tasks.every(task => task.status === "pending"));
