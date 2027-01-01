@@ -183,11 +183,14 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const requiredIds = [
     "dashboardDrawer", "edgeHandle", "home", "memory", "projects", "tasks",
-    "automations", "settings", "chatForm", "messageInput", "webAutoStatus",
+    "automations", "settings", "chatForm", "messageInput",
     "memoryForm", "projectForm", "taskForm", "apiEndpoint", "apiToken",
     "saveApiBtn", "testApiBtn", "exportBtn", "clearBtn"
   ];
   for (const id of requiredIds) assert.match(html, new RegExp('id="' + id + '"'));
+
+  assert.doesNotMatch(html, /web-search|id="webAutoStatus"/);
+  assert.match(html, /id="webAutoStatusNote"/);
 
   for (const area of ["home", "memory", "projects", "tasks", "automations", "settings"]) {
     assert.match(html, new RegExp('data-view="' + area + '"'));
@@ -212,7 +215,7 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   assert.ok(html.includes("function openDashboard("));
   assert.ok(html.includes("function closeDashboard("));
   assert.match(html, /SpeechRecognition/);
-  assert.match(html, /Web automática/);
+  assert.doesNotMatch(html, /Web automática/);
   assert.match(html, /function describeConnectionError\(/);
   assert.match(html, /não comprova falha da pesquisa web/);
   assert.match(html, /decide automaticamente quando consultar a internet/);
