@@ -189,7 +189,7 @@ test("interface: mantém navegação, áreas, conexão, exportação e PWA", asy
   ];
   for (const id of requiredIds) assert.match(html, new RegExp('id="' + id + '"'));
 
-  assert.doesNotMatch(html, /web-search|webAutoStatus/);
+  assert.doesNotMatch(html, /web-search|id="webAutoStatus"/);
   assert.match(html, /id="webAutoStatusNote"/);
 
   for (const area of ["home", "memory", "projects", "tasks", "automations", "settings"]) {
